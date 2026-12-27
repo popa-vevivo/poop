@@ -1,0 +1,15 @@
+services:
+  - type: worker
+    name: ham-bot
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python main.py
+    envVars:
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: BOT_ADMIN_IDS
+        value: "1831770504"
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-20b
