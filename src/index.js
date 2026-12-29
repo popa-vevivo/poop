@@ -88,7 +88,7 @@ async function signedTelegramUser(request, env) {
 
 async function generateReply(env, messages, route, hasImage = false) {
   const configured = PROVIDER_ORDER.map((id) => getProvider(env, id, route)).filter((p) => p && (!hasImage || p.id !== "groq"));
-  if (!configured.length) throw new Error("Подключи хотя бы один бесплатный API-ключ в Cloudflare Secrets.");
+  if (!configured.length) throw new Error(hasImage ? "Для разбора фото нужен ключ Gemini или OpenRouter. Подключённый Groq умеет только текст." : "Подключи хотя бы один бесплатный API-ключ в Cloudflare Secrets.");
   const states = await Promise.all(configured.map(async (p) => [p.id, await env.HISTORY.get(`provider:cooldown:${p.id}`, "json")]));
   const cooldowns = new Map(states);
   const ready = configured.filter((p) => !cooldowns.get(p.id) || cooldowns.get(p.id).until <= Date.now());
