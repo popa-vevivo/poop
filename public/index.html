@@ -9,7 +9,7 @@
   <style>
     :root{color-scheme:dark;--bg:#212121;--side:#171717;--surface:#2f2f2f;--surface-hover:#383838;--text:#ececec;--muted:#a0a0a0;--line:#ffffff16;--green:#a6e3a1;--content:768px}
     *{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}body{height:100dvh;overflow:hidden}button,textarea{font:inherit;color:inherit}.shell{height:100dvh;display:flex;background:var(--bg)}
-    .sidebar{width:260px;flex:0 0 260px;background:var(--side);display:flex;flex-direction:column;padding:12px;transition:transform .22s ease,width .22s ease;z-index:4}.side-top{height:43px;display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}.brand{display:flex;align-items:center;gap:9px;font-size:16px;font-weight:650;letter-spacing:-.3px}.brand-icon{width:27px;height:27px;display:grid;place-items:center;border-radius:9px;background:#fff;color:#171717;font-size:17px;font-weight:850}.icon-btn{width:38px;height:38px;border:0;border-radius:10px;background:transparent;display:grid;place-items:center;color:#c5c5c5;cursor:pointer}.icon-btn:hover{background:#ffffff12}.icon-btn svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.new-chat{height:42px;border:1px solid #ffffff20;border-radius:11px;background:transparent;text-align:left;padding:0 12px;display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px}.new-chat:hover,.history-item:hover{background:#ffffff10}.new-chat svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8}.side-label{margin:27px 8px 9px;color:#858585;font-size:11px;font-weight:600}.history-item{display:flex;align-items:center;gap:10px;padding:10px;border-radius:9px;font-size:13px;color:#ddd}.history-dot{width:7px;height:7px;border-radius:50%;background:#999}.side-bottom{margin-top:auto;padding:11px 8px 3px;border-top:1px solid var(--line);font-size:12px;color:#9b9b9b;display:flex;align-items:center;gap:9px}.avatar{width:27px;height:27px;border-radius:50%;background:#2f695b;color:#e4fff3;display:grid;place-items:center;font-weight:700}
+    .sidebar{width:260px;flex:0 0 260px;background:var(--side);display:flex;flex-direction:column;padding:12px;transition:transform .22s ease,width .22s ease;z-index:4}.side-top{height:43px;display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}.brand{display:flex;align-items:center;gap:9px;font-size:16px;font-weight:650;letter-spacing:-.3px}.brand-icon{width:27px;height:27px;display:grid;place-items:center;border-radius:9px;background:#fff;color:#171717;font-size:17px;font-weight:850}.icon-btn{width:38px;height:38px;border:0;border-radius:10px;background:transparent;display:grid;place-items:center;color:#c5c5c5;cursor:pointer}.icon-btn:hover{background:#ffffff12}.icon-btn svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.new-chat{height:42px;border:1px solid #ffffff20;border-radius:11px;background:transparent;text-align:left;padding:0 12px;display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px}.new-chat:hover,.history-item:hover{background:#ffffff10}.new-chat svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8}.side-label{margin:27px 8px 9px;color:#858585;font-size:11px;font-weight:600}.history-item{display:flex;align-items:center;gap:10px;padding:10px;border-radius:9px;font-size:13px;color:#ddd}.chat-list{display:flex;flex-direction:column;gap:2px;overflow-y:auto;min-height:0;max-height:calc(100vh - 290px);scrollbar-width:thin}.history-item.active{background:#ffffff12;color:#fff}.history-item{width:100%;border:0;background:transparent;text-align:left;color:#ddd;cursor:pointer}.history-item span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.history-dot{flex:0 0 7px;width:7px;height:7px;border-radius:50%;background:#999}.side-bottom{margin-top:auto;padding:11px 8px 3px;border-top:1px solid var(--line);font-size:12px;color:#9b9b9b;display:flex;align-items:center;gap:9px}.avatar{width:27px;height:27px;border-radius:50%;background:#2f695b;color:#e4fff3;display:grid;place-items:center;font-weight:700}
     .main{min-width:0;flex:1;display:flex;flex-direction:column;position:relative}.topbar{height:56px;flex:0 0 56px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;position:relative;z-index:2}.top-left,.top-right{display:flex;align-items:center;gap:7px}.model{border:0;background:transparent;padding:8px 10px;border-radius:9px;display:flex;align-items:center;gap:8px;font-size:17px;font-weight:600;cursor:default}.model small{font-size:13px;color:#a8a8a8;font-weight:500}.model svg{width:14px;height:14px;stroke:#a8a8a8;fill:none;stroke-width:2}.top-right .icon-btn{width:36px;height:36px}
     .conversation{flex:1;min-height:0;overflow:auto;scroll-behavior:smooth}.inner{width:min(var(--content),100%);margin:0 auto;padding:20px 24px 12px}.welcome[hidden]{display:none}.welcome{min-height:calc(100% - 8px);display:flex;flex-direction:column;justify-content:center;padding-bottom:65px}.welcome h1{font-size:30px;line-height:1.2;letter-spacing:-.8px;text-align:center;margin:0 0 25px;font-weight:600}.welcome-mark{display:none}.suggestions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 auto;width:min(600px,100%)}.suggestion{min-height:74px;border:1px solid #ffffff20;background:transparent;border-radius:14px;text-align:left;padding:12px 14px;cursor:pointer;color:#e5e5e5}.suggestion:hover{background:#ffffff0a}.suggestion strong{font-size:13px;font-weight:600;display:block;margin-bottom:3px}.suggestion span{display:block;color:#999;font-size:12px;line-height:1.35}
     .messages{display:flex;flex-direction:column;gap:26px;padding:12px 0 24px}.message{animation:appear .18s ease both}.message.user{display:flex;justify-content:flex-end}.user-bubble{max-width:82%;padding:10px 16px;border-radius:20px;background:#303030;white-space:pre-wrap;overflow-wrap:anywhere}.user-image{display:block;max-width:min(300px,100%);max-height:360px;object-fit:contain;border-radius:14px;margin:0 0 8px}.user-bubble:has(.user-image){padding:8px}.user-caption{padding:2px 8px 4px}.image-preview{display:none;align-items:center;gap:9px;margin:0 0 8px;padding:7px 10px;border:1px solid #ffffff20;border-radius:14px;background:#2a2a2a}.image-preview.show{display:flex}.image-preview img{width:46px;height:46px;object-fit:cover;border-radius:9px}.image-preview span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#bbb;font-size:12px}.image-preview button{border:0;background:transparent;color:#aaa;font-size:19px;cursor:pointer}.assistant-body{white-space:pre-wrap;overflow-wrap:anywhere}.assistant-head{display:flex;align-items:center;gap:8px;margin:0 0 7px;font-size:13px;font-weight:650}.assistant-mark{width:23px;height:23px;border-radius:50%;background:#fff;color:#171717;display:grid;place-items:center;font-size:14px;font-weight:850}.provider{color:#969696;font-size:11px;font-weight:500}.actions{display:flex;gap:3px;margin-top:8px}.action{border:0;background:transparent;color:#888;padding:5px 7px;border-radius:7px;cursor:pointer;font-size:12px}.action:hover{background:#ffffff12;color:#ddd}.typing{display:flex;align-items:center;gap:5px;height:24px}.typing i{width:6px;height:6px;background:#bbb;border-radius:50%;animation:pulse .9s infinite}.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
@@ -31,8 +31,8 @@
     <button class="new-chat" id="newChat">
       <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Новый чат</span>
     </button>
-    <div class="side-label">Текущий диалог</div>
-    <div class="history-item"><span class="history-dot"></span><span>Общий чат с ботом</span></div>
+    <div class="side-label">История чатов</div>
+    <div class="chat-list" id="chatList"></div>
     <div class="side-bottom"><span class="avatar">v</span><span>vevivo AI · бесплатный маршрут</span></div>
   </aside>
   <div class="backdrop" id="backdrop"></div>
@@ -91,6 +91,10 @@
   const previewImage = document.getElementById("previewImage");
   const previewName = document.getElementById("previewName");
   let attachedImage = null;
+  let chats = [];
+  let activeConversationId = "main";
+  const chatList = document.getElementById("chatList");
+  const activeStorageKey = `vevivo.activeChat:${tg?.initDataUnsafe?.user?.id || "unknown"}`;
   const send = document.getElementById("send");
   const status = document.getElementById("status");
   const notice = document.getElementById("notice");
@@ -127,19 +131,64 @@
     messages.appendChild(row);scrollBottom();return row;
   }
   async function api(path,options={}){return fetch(path,{...options,headers:{"content-type":"application/json","x-telegram-init-data":initData,...(options.headers||{})}});}
+  function renderChatList(){
+    if(!chatList)return;
+    chatList.innerHTML="";
+    chats.forEach(chat=>{
+      const button=document.createElement("button");
+      button.type="button";
+      button.className="history-item"+(chat.id===activeConversationId?" active":"");
+      button.setAttribute("aria-current",chat.id===activeConversationId?"page":"false");
+      const dot=document.createElement("span");dot.className="history-dot";
+      const title=document.createElement("span");title.textContent=chat.title||"Новый чат";
+      button.append(dot,title);
+      button.addEventListener("click",()=>openChat(chat.id));
+      chatList.appendChild(button);
+    });
+  }
+  function resetConversation(){
+    messages.innerHTML="";
+    welcome.hidden=false;
+    status.textContent="ИИ может ошибаться. Проверяй важную информацию.";
+  }
+  async function openChat(chatId, closeSidebar=true){
+    if(!chats.some(chat=>chat.id===chatId))return;
+    activeConversationId=chatId;
+    try{localStorage.setItem(activeStorageKey,chatId);}catch{}
+    renderChatList();
+    resetConversation();
+    if(closeSidebar)closeMenu();
+    try{
+      const response=await api("/api/history?conversation_id="+encodeURIComponent(chatId));
+      if(!response.ok)throw new Error();
+      const data=await response.json();
+      if(data.history?.length)data.history.forEach(m=>addMessage(m.role==="user"?"user":"assistant",m.content,m.provider||""));
+    }catch{addMessage("assistant","Не удалось загрузить этот чат. Попробуй открыть его ещё раз.");}
+  }
+  async function createChat(){
+    if(!initData){toast("Открой приложение из Telegram");return;}
+    try{
+      const response=await api("/api/chats",{method:"POST",body:"{}"});
+      if(!response.ok)throw new Error();
+      const data=await response.json();
+      chats=data.chats||[data.chat,...chats];
+      activeConversationId=data.chat.id;
+      try{localStorage.setItem(activeStorageKey,activeConversationId);}catch{}
+      renderChatList();resetConversation();closeMenu();input.focus();toast("Новый чат создан");
+    }catch{toast("Не получилось создать чат");}
+  }
   async function loadHistory(){
     if(!initData){addMessage("assistant","Открой приложение кнопкой /app внутри Telegram, чтобы связать его с историей бота.");input.disabled=true;send.disabled=true;return;}
     try{
-      const response=await api("/api/history");if(!response.ok)throw new Error();
-      const data=await response.json();
-      if(data.history?.length)data.history.forEach(m=>addMessage(m.role==="user"?"user":"assistant",m.content,m.provider||""));
-    }catch{addMessage("assistant","Не удалось загрузить историю. Попробуй закрыть и снова открыть приложение.");}
-  }
-  async function clearChat(){
-    if(!initData){toast("Открой приложение из Telegram");return;}
-    if(!confirm("Очистить общую историю в приложении и боте?"))return;
-    try{const response=await api("/api/clear",{method:"POST",body:"{}"});if(!response.ok)throw new Error();messages.innerHTML="";welcome.hidden=false;status.textContent="ИИ может ошибаться. Проверяй важную информацию.";closeMenu();toast("История очищена");}
-    catch{toast("Не получилось очистить историю");}
+      const response=await api("/api/chats");if(!response.ok)throw new Error();
+      const data=await response.json();chats=Array.isArray(data.chats)?data.chats:[];
+      if(!chats.length)throw new Error();
+      let saved="";
+      try{saved=localStorage.getItem(activeStorageKey)||"";}catch{}
+      const selected=chats.some(chat=>chat.id===saved)?saved:chats[0].id;
+      renderChatList();
+      await openChat(selected,false);
+    }catch{addMessage("assistant","Не удалось загрузить список чатов. Попробуй закрыть и снова открыть приложение.");}
   }
   document.getElementById("form").addEventListener("submit",async event=>{
     event.preventDefault();
@@ -157,7 +206,7 @@
     status.textContent=image?"Фото отправлено, анализирую…":"Отправляю запрос…";
     const wait=showTyping();
     try{
-      const response=await api("/api/chat",{method:"POST",body:JSON.stringify({text,...(image?{image:{mime:image.mime,data:image.data}}:{})})});
+      const response=await api("/api/chat",{method:"POST",body:JSON.stringify({text,conversation_id:activeConversationId,...(image?{image:{mime:image.mime,data:image.data}}:{})})});
       const data=await response.json().catch(()=>({}));
       wait.remove();
       if(!response.ok||!data.answer){
@@ -167,6 +216,7 @@
         return;
       }
       addMessage("assistant",data.answer,data.provider||"");
+      if(data.chat){const index=chats.findIndex(chat=>chat.id===data.chat.id);if(index>=0)chats[index]=data.chat;renderChatList();}
       status.textContent="Маршрут: "+(data.route||"автоматический");
     }catch(error){
       wait.remove();
@@ -193,8 +243,8 @@
   document.getElementById("openSidebar").addEventListener("click",()=>{sidebar.classList.add("open");backdrop.classList.add("show");});
   document.getElementById("closeSidebar").addEventListener("click",closeMenu);
   backdrop.addEventListener("click",closeMenu);
-  document.getElementById("newChat").addEventListener("click",clearChat);
-  document.getElementById("topNewChat").addEventListener("click",clearChat);
+  document.getElementById("newChat").addEventListener("click",createChat);
+  document.getElementById("topNewChat").addEventListener("click",createChat);
   loadHistory();
 })();
 </script>
