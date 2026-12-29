@@ -85,7 +85,12 @@
   const conversation = document.getElementById("conversation");
   const messages = document.getElementById("messages");
   const welcome = document.getElementById("welcome");
-  const input = document.getElementById("input");\n  const imageInput = document.getElementById("imageInput");\n  const imagePreview = document.getElementById("imagePreview");\n  const previewImage = document.getElementById("previewImage");\n  const previewName = document.getElementById("previewName");\n  let attachedImage = null;
+  const input = document.getElementById("input");
+  const imageInput = document.getElementById("imageInput");
+  const imagePreview = document.getElementById("imagePreview");
+  const previewImage = document.getElementById("previewImage");
+  const previewName = document.getElementById("previewName");
+  let attachedImage = null;
   const send = document.getElementById("send");
   const status = document.getElementById("status");
   const notice = document.getElementById("notice");
@@ -137,17 +142,21 @@
     catch{toast("Не получилось очистить историю");}
   }
   document.getElementById("form").addEventListener("submit",async event=>{
-    event.preventDefault();const text=input.value.trim();if(!text||send.disabled)return;
-    addMessage("user",text);input.value="";input.style.height="40px";send.disabled=true;input.disabled=true;
+    event.preventDefault();let text=input.value.trim();if(!text&&attachedImage)text="Опиши это изображение.";if(!text||send.disabled)return;
+    const image=attachedImage;const imageUrl=image?image.dataUrl:"";
+    addMessage("user",text,"",imageUrl);input.value="";input.style.height="40px";send.disabled=true;input.disabled=true;document.getElementById("attach").disabled=true;
     const wait=showTyping();
     try{
       const response=await api("/api/chat",{method:"POST",body:JSON.stringify({text,...(image?{image:{mime:image.mime,data:image.data}}:{})})});const data=await response.json();wait.remove();
       if(!response.ok){addMessage("assistant",data.error||"ИИ не ответил.");return;}
       addMessage("assistant",data.answer,data.provider||"");status.textContent="Маршрут: "+(data.route||"автоматический");
     }catch{wait.remove();addMessage("assistant","Связь прервалась. Попробуй отправить сообщение ещё раз.");}
-    finally{input.disabled=false;send.disabled=false;document.getElementById("attach").disabled=false;input.focus();}
+    finally{input.disabled=false;send.disabled=false;document.getElementById("attach").disabled=false;attachedImage=null;imageInput.value="";previewImage.removeAttribute("src");imagePreview.classList.remove("show");input.focus();}
   });
-  document.getElementById("attach").addEventListener("click",()=>imageInput.click());\n  imageInput.addEventListener("change",()=>{const file=imageInput.files?.[0];if(!file)return;if(!file.type.startsWith("image/")){toast("Выбери файл изображения");imageInput.value="";return;}if(file.size>4*1024*1024){toast("Изображение должно быть меньше 4 МБ");imageInput.value="";return;}const reader=new FileReader();reader.onload=()=>{const dataUrl=String(reader.result||"");attachedImage={mime:file.type,data:dataUrl.split(",")[1]||"",dataUrl};previewImage.src=dataUrl;previewName.textContent=file.name;imagePreview.classList.add("show");};reader.readAsDataURL(file);});\n  document.getElementById("removeImage").addEventListener("click",()=>{attachedImage=null;imageInput.value="";previewImage.removeAttribute("src");imagePreview.classList.remove("show");});\n  input.addEventListener("input",()=>{input.style.height="40px";input.style.height=Math.min(input.scrollHeight,180)+"px";});
+  document.getElementById("attach").addEventListener("click",()=>imageInput.click());
+  imageInput.addEventListener("change",()=>{const file=imageInput.files?.[0];if(!file)return;if(!file.type.startsWith("image/")){toast("Выбери файл изображения");imageInput.value="";return;}if(file.size>4*1024*1024){toast("Изображение должно быть меньше 4 МБ");imageInput.value="";return;}const reader=new FileReader();reader.onload=()=>{const dataUrl=String(reader.result||"");attachedImage={mime:file.type,data:dataUrl.split(",")[1]||"",dataUrl};previewImage.src=dataUrl;previewName.textContent=file.name;imagePreview.classList.add("show");};reader.readAsDataURL(file);});
+  document.getElementById("removeImage").addEventListener("click",()=>{attachedImage=null;imageInput.value="";previewImage.removeAttribute("src");imagePreview.classList.remove("show");});
+  input.addEventListener("input",()=>{input.style.height="40px";input.style.height=Math.min(input.scrollHeight,180)+"px";});
   input.addEventListener("keydown",event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();document.getElementById("form").requestSubmit();}});
   document.querySelector(".suggestions").addEventListener("click",event=>{const button=event.target.closest("[data-prompt]");if(button){input.value=button.dataset.prompt+" ";input.focus();input.dispatchEvent(new Event("input"));}});
   document.getElementById("openSidebar").addEventListener("click",()=>{sidebar.classList.add("open");backdrop.classList.add("show");});
