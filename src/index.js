@@ -101,8 +101,11 @@ async function generateReply(env, messages, route, hasImage = false) {
   const failures = [];
   for (const provider of ready) {
     try {
+      const controller = new AbortController();
+      const providerTimeout = setTimeout(() => controller.abort(), 25_000);
       const response = await fetch(provider.url, {
         method: "POST",
+        signal: controller.signal,
         headers: {
           authorization: `Bearer ${provider.key}`,
           "content-type": "application/json",
@@ -117,13 +120,20 @@ async function generateReply(env, messages, route, hasImage = false) {
       });
       if (response.ok) {
         const data = await response.json();
-        const answer = data.choices?.[0]?.message?.content?.trim();
-        if (!answer) throw new Error("empty response");
+        clearTimeout(providerTimeout);
+        const rawAnswer = data.choices?.[0]?.message?.content;
+        const answer = typeof rawAnswer === "string"
+          ? rawAnswer.trim()
+          : Array.isArray(rawAnswer)
+            ? rawAnswer.map((part) => typeof part === "string" ? part : part?.text || "").join("\n").trim()
+            : "";
+        if (!answer) throw new Error("Провайдер вернул пустой ответ.");
         await env.HISTORY.put("provider:active", provider.id, { expirationTtl: 30 * 24 * 60 * 60 });
         return { answer: answer.slice(0, 15000), provider: provider.label, model: data.model || provider.model };
       }
-      const detail = await response.text();
-      failures.push(`${provider.label}: HTTP ${response.status}`);
+      const detail = (await response.text()).replace(/\\s+/g, " ").trim().slice(0, 220);
+      clearTimeout(providerTimeout);
+      failures.push(`${provider.label}: HTTP ${response.status}${detail ? ` — ${detail}` : ""}`);
       if ([401, 403, 429, 502, 503, 504].includes(response.status)) {
         const delay = response.status === 401 || response.status === 403
           ? 24 * 60 * 60 * 1000
@@ -135,8 +145,9 @@ async function generateReply(env, messages, route, hasImage = false) {
         // A malformed request is not a quota event; keep it visible for debugging and try the next provider.
       }
     } catch (error) {
-      failures.push(`${provider.label}: network or response error`);
-      await env.HISTORY.put(`provider:cooldown:${provider.id}`, JSON.stringify({ until: Date.now() + 60_000, status: "network" }), { expirationTtl: 120 });
+      clearTimeout(providerTimeout);
+      failures.push(`${provider.label}: ${error?.name === "AbortError" ? "превышено время ожидания" : error instanceof Error ? error.message.slice(0, 180) : "ошибка сети"}`);
+      await env.HISTORY.put(`provider:cooldown:${provider.id}`, JSON.stringify({ until: Date.now() + 60_000, status: error?.name === "AbortError" ? "timeout" : "network" }), { expirationTtl: 120 });
     }
   }
   throw new Error(`Не удалось получить ответ у подключённых бесплатных ИИ: ${failures.join("; ")}. История диалога сохранена.`);
