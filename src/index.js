@@ -20,6 +20,128 @@ function classify(text) {
   return { tier: "fast", reason: "обычный запрос" };
 }
 
+const PROVIDER_ORDER = ["groq", "gemini", "openrouter"];
+
+function getProvider(env, id, route) {
+  if (id === "groq" && env.GROQ_API_KEY) return {
+    id, label: "Groq", key: env.GROQ_API_KEY,
+    url: "https://api.groq.com/openai/v1/chat/completions",
+    model: route.tier === "strong" ? "openai/gpt-oss-120b" : "openai/gpt-oss-20b",
+  };
+  if (id === "gemini" && env.GEMINI_API_KEY) return {
+    id, label: "Gemini", key: env.GEMINI_API_KEY,
+    url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    model: env.GEMINI_MODEL || "gemini-3.1-flash-lite",
+  };
+  if (id === "openrouter" && env.OPENROUTER_API_KEY) return {
+    id, label: "OpenRouter Free", key: env.OPENROUTER_API_KEY,
+    url: "https://openrouter.ai/api/v1/chat/completions",
+    model: "openrouter/free",
+  };
+  return null;
+}
+
+function retryDelayMs(response, providerId, errorText = "") {
+  const retryAfter = response.headers.get("retry-after");
+  if (retryAfter) {
+    const seconds = Number(retryAfter);
+    if (Number.isFinite(seconds)) return Math.max(60_000, Math.min(seconds * 1000, 86_400_000));
+    const date = Date.parse(retryAfter);
+    if (Number.isFinite(date)) return Math.max(60_000, Math.min(date - Date.now(), 86_400_000));
+  }
+  const reset = response.headers.get("x-ratelimit-reset-requests");
+  if (reset) {
+    const m = reset.match(/(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?/i);
+    if (m && (m[1] || m[2] || m[3])) {
+      const ms = (Number(m[1] || 0) * 3600 + Number(m[2] || 0) * 60 + Number(m[3] || 0)) * 1000;
+      if (ms > 0) return Math.min(ms, 86_400_000);
+    }
+  }
+  if (/per.?day|daily|requests.?per.?day/i.test(errorText)) return 8 * 60 * 60 * 1000;
+  return providerId === "openrouter" ? 8 * 60 * 60 * 1000 : 60_000;
+}
+
+async function signedTelegramUser(request, env) {
+  const initData = request.headers.get("x-telegram-init-data") || "";
+  if (!initData || !env.TELEGRAM_BOT_TOKEN) return null;
+  const params = new URLSearchParams(initData);
+  const hash = params.get("hash");
+  const authDate = Number(params.get("auth_date"));
+  if (!hash || !Number.isFinite(authDate) || Math.abs(Date.now() / 1000 - authDate) > 86_400) return null;
+  params.delete("hash");
+  const dataCheck = [...params.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join("\n");
+  const encoder = new TextEncoder();
+  const baseKey = await crypto.subtle.importKey("raw", encoder.encode("WebAppData"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const secret = await crypto.subtle.sign("HMAC", baseKey, encoder.encode(env.TELEGRAM_BOT_TOKEN));
+  const checkKey = await crypto.subtle.importKey("raw", secret, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const digest = new Uint8Array(await crypto.subtle.sign("HMAC", checkKey, encoder.encode(dataCheck)));
+  const expected = [...digest].map((x) => x.toString(16).padStart(2, "0")).join("");
+  if (expected.length !== hash.length) return null;
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ hash.charCodeAt(i);
+  if (diff !== 0) return null;
+  try {
+    const user = JSON.parse(params.get("user") || "null");
+    return user?.id ? user : null;
+  } catch { return null; }
+}
+
+async function generateReply(env, messages, route) {
+  const configured = PROVIDER_ORDER.map((id) => getProvider(env, id, route)).filter(Boolean);
+  if (!configured.length) throw new Error("Подключи хотя бы один бесплатный API-ключ в Cloudflare Secrets.");
+  const states = await Promise.all(configured.map(async (p) => [p.id, await env.HISTORY.get(`provider:cooldown:${p.id}`, "json")]));
+  const cooldowns = new Map(states);
+  const ready = configured.filter((p) => !cooldowns.get(p.id) || cooldowns.get(p.id).until <= Date.now());
+  if (!ready.length) {
+    const next = Math.min(...configured.map((p) => cooldowns.get(p.id)?.until || Date.now()));
+    throw new Error(`Все подключённые бесплатные лимиты временно заняты. Попробую снова примерно через ${Math.max(1, Math.ceil((next - Date.now()) / 60_000))} мин.`);
+  }
+  const active = await env.HISTORY.get("provider:active");
+  ready.sort((a, b) => (a.id === active ? -1 : b.id === active ? 1 : PROVIDER_ORDER.indexOf(a.id) - PROVIDER_ORDER.indexOf(b.id)));
+  const failures = [];
+  for (const provider of ready) {
+    try {
+      const response = await fetch(provider.url, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${provider.key}`,
+          "content-type": "application/json",
+          ...(provider.id === "openrouter" ? { "HTTP-Referer": "https://vevivo.cc.cd", "X-Title": "Vevivo Telegram AI" } : {}),
+        },
+        body: JSON.stringify({
+          model: provider.model,
+          messages,
+          temperature: 0.75,
+          max_tokens: route.tier === "strong" ? 500 : 300,
+        }),
+      });
+      if (response.ok) {
+        const data = await response.json();
+        const answer = data.choices?.[0]?.message?.content?.trim();
+        if (!answer) throw new Error("empty response");
+        await env.HISTORY.put("provider:active", provider.id, { expirationTtl: 30 * 24 * 60 * 60 });
+        return { answer: answer.slice(0, 15000), provider: provider.label, model: data.model || provider.model };
+      }
+      const detail = await response.text();
+      failures.push(`${provider.label}: HTTP ${response.status}`);
+      if ([401, 403, 429, 502, 503, 504].includes(response.status)) {
+        const delay = response.status === 401 || response.status === 403
+          ? 24 * 60 * 60 * 1000
+          : retryDelayMs(response, provider.id, detail);
+        await env.HISTORY.put(`provider:cooldown:${provider.id}`, JSON.stringify({ until: Date.now() + delay, status: response.status }), { expirationTtl: Math.ceil(delay / 1000) + 60 });
+      } else if (response.status >= 500) {
+        await env.HISTORY.put(`provider:cooldown:${provider.id}`, JSON.stringify({ until: Date.now() + 60_000, status: response.status }), { expirationTtl: 120 });
+      } else {
+        // A malformed request is not a quota event; keep it visible for debugging and try the next provider.
+      }
+    } catch (error) {
+      failures.push(`${provider.label}: network or response error`);
+      await env.HISTORY.put(`provider:cooldown:${provider.id}`, JSON.stringify({ until: Date.now() + 60_000, status: "network" }), { expirationTtl: 120 });
+    }
+  }
+  throw new Error(`Не удалось получить ответ у подключённых бесплатных ИИ: ${failures.join("; ")}. История диалога сохранена.`);
+}
+
 async function telegram(env, method, payload) {
   const res = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
     method: "POST",
@@ -41,23 +163,31 @@ async function sendText(env, chatId, text, replyTo) {
   }
 }
 
-async function answer(env, update) {
+async function answer(env, update, appBaseUrl) {
   const msg = update.message;
   if (!msg?.text || !msg.from) return;
   const chatId = msg.chat.id;
   const userId = msg.from.id;
   const text = msg.text.trim();
+  const key = `history:${chatId}:${userId}`;
 
   if (text.startsWith("/start")) {
-    await sendText(env, chatId, "Ну привет. Пиши вопрос — сам выберу подходящую модель. /help покажет команды.", msg.message_id);
+    await sendText(env, chatId, "Ну привет. Пиши вопрос — сам выберу ИИ, а если у него закончится лимит, попробую следующего. /app откроет чат-приложение.", msg.message_id);
+    return;
+  }
+  if (text.startsWith("/app")) {
+    await telegram(env, "sendMessage", {
+      chat_id: chatId,
+      text: "Открывай чат-приложение. История тут общая с перепиской в боте.",
+      reply_to_message_id: msg.message_id,
+      reply_markup: { inline_keyboard: [[{ text: "✦ Открыть Vevivo AI", web_app: { url: `${appBaseUrl}/app` } }]] },
+    });
     return;
   }
   if (text.startsWith("/help")) {
-    await sendText(env, chatId, "Команды: /start, /help, /clear, /route. Обычный вопрос отправляю быстрой модели, сложный — более сильной. Дополнительный ИИ-классификатор не запускаю, чтобы не тратить лишний запрос.", msg.message_id);
+    await sendText(env, chatId, "Команды: /start, /help, /app, /clear, /route <текст>. Если провайдер ограничит бесплатную квоту, автоматически попробую следующий, сохранив ту же историю.", msg.message_id);
     return;
   }
-
-  const key = `history:${chatId}:${userId}`;
   if (text.startsWith("/clear")) {
     await env.HISTORY.delete(key);
     await sendText(env, chatId, "Память этого диалога очищена.", msg.message_id);
@@ -65,19 +195,12 @@ async function answer(env, update) {
   }
 
   const query = text.replace(/^\/route(?:@\w+)?\s*/i, "").trim();
-  const explicitRoute = /^\/route(?:@\w+)?\s*/i.test(text);
-  if (!query) {
-    await sendText(env, chatId, "После /route добавь запрос, и я покажу выбранную модель.", msg.message_id);
+  if (/^\/route(?:@\w+)?\s*/i.test(text)) {
+    const route = classify(query);
+    await sendText(env, chatId, `Сложность: ${route.reason}. Маршрут: ${route.tier === "strong" ? "сильная модель" : "быстрая модель"}. После лимита включается следующий бесплатный провайдер.`, msg.message_id);
     return;
   }
 
-  const route = classify(query);
-  if (explicitRoute) {
-    await sendText(env, chatId, `Выбор: ${MODELS[route.tier]} — ${route.reason}. Это правило оценило запрос без отдельного вызова модели.`, msg.message_id);
-    return;
-  }
-
-  // In groups, answer only when directly addressed to avoid spending free inference quota.
   if (msg.chat.type !== "private") {
     const botName = (env.TELEGRAM_BOT_USERNAME || "").replace(/^@/, "").toLowerCase();
     const mentioned = botName && text.toLowerCase().includes(`@${botName}`);
@@ -87,6 +210,7 @@ async function answer(env, update) {
   }
 
   const userText = text.replace(/^\/ask(?:@\w+)?\s*/i, "").slice(0, 6000);
+  const route = classify(userText);
   const history = (await env.HISTORY.get(key, "json")) || [];
   const messages = [
     { role: "system", content: SYSTEM_PROMPT },
@@ -94,45 +218,59 @@ async function answer(env, update) {
     { role: "user", content: userText },
   ];
   await telegram(env, "sendChatAction", { chat_id: chatId, action: "typing" });
-
-  const response = await fetch(GROQ_URL, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${env.GROQ_API_KEY}`,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      model: MODELS[route.tier],
-      messages,
-      temperature: 0.75,
-      max_tokens: route.tier === "strong" ? 500 : 300,
-    }),
-  });
-
-  if (response.status === 429) {
-    await sendText(env, chatId, "У бесплатной квоты ИИ сейчас лимит. Подожди сброса и попробуй ещё раз.", msg.message_id);
-    return;
+  try {
+    const result = await generateReply(env, messages, route);
+    const nextHistory = [...history.slice(-8), { role: "user", content: userText }, { role: "assistant", content: result.answer, provider: result.provider }].slice(-10);
+    await env.HISTORY.put(key, JSON.stringify(nextHistory), { expirationTtl: 259200 });
+    await sendText(env, chatId, result.answer, msg.message_id);
+  } catch (error) {
+    await sendText(env, chatId, error instanceof Error ? error.message : "Все ИИ сейчас недоступны. История сохранена.", msg.message_id);
   }
-  if (!response.ok) {
-    console.error("Groq returned HTTP", response.status);
-    await sendText(env, chatId, "Сервис ИИ сейчас не ответил. Попробуй позже.", msg.message_id);
-    return;
-  }
-
-  const data = await response.json();
-  const result = data.choices?.[0]?.message?.content?.trim();
-  if (!result) throw new Error("Groq returned an empty response");
-  const assistantText = result.slice(0, 15000);
-  const nextHistory = [...history.slice(-8), { role: "user", content: userText }, { role: "assistant", content: assistantText }].slice(-10);
-  await env.HISTORY.put(key, JSON.stringify(nextHistory), { expirationTtl: 259200 });
-  await sendText(env, chatId, assistantText, msg.message_id);
 }
-
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/") {
-      return new Response("Vevivo router bot is running.", { headers: { "content-type": "text/plain; charset=utf-8" } });
+      return new Response("Vevivo AI router is running.", { headers: { "content-type": "text/plain; charset=utf-8" } });
+    }
+    if (request.method === "GET" && url.pathname === "/app") {
+      return env.ASSETS.fetch(new Request(new URL("/index.html", request.url)));
+    }
+    if (request.method === "GET" && url.pathname === "/api/history") {
+      const user = await signedTelegramUser(request, env);
+      if (!user) return Response.json({ error: "Открой приложение из Telegram." }, { status: 401 });
+      const key = `history:${user.id}:${user.id}`;
+      const history = (await env.HISTORY.get(key, "json")) || [];
+      return Response.json({ history: history.slice(-20) });
+    }
+    if (request.method === "POST" && url.pathname === "/api/clear") {
+      const user = await signedTelegramUser(request, env);
+      if (!user) return Response.json({ error: "Не удалось подтвердить Telegram." }, { status: 401 });
+      await env.HISTORY.delete(`history:${user.id}:${user.id}`);
+      return Response.json({ ok: true });
+    }
+    if (request.method === "POST" && url.pathname === "/api/chat") {
+      const user = await signedTelegramUser(request, env);
+      if (!user) return Response.json({ error: "Не удалось подтвердить Telegram." }, { status: 401 });
+      let body;
+      try { body = await request.json(); } catch { return Response.json({ error: "Некорректный запрос." }, { status: 400 }); }
+      const userText = String(body?.text || "").trim().slice(0, 6000);
+      if (!userText) return Response.json({ error: "Напиши сообщение." }, { status: 400 });
+      const key = `history:${user.id}:${user.id}`;
+      const history = (await env.HISTORY.get(key, "json")) || [];
+      const route = classify(userText);
+      try {
+        const result = await generateReply(env, [
+          { role: "system", content: SYSTEM_PROMPT },
+          ...history.slice(-8),
+          { role: "user", content: userText },
+        ], route);
+        const nextHistory = [...history.slice(-8), { role: "user", content: userText }, { role: "assistant", content: result.answer, provider: result.provider }].slice(-10);
+        await env.HISTORY.put(key, JSON.stringify(nextHistory), { expirationTtl: 259200 });
+        return Response.json({ answer: result.answer, provider: result.provider, model: result.model, route: route.reason });
+      } catch (error) {
+        return Response.json({ error: error instanceof Error ? error.message : "Все ИИ сейчас недоступны. История сохранена." }, { status: 503 });
+      }
     }
     if (request.method !== "POST" || url.pathname !== "/telegram") {
       return new Response("Not found", { status: 404 });
@@ -144,7 +282,7 @@ export default {
     try {
       const update = await request.json();
       ctx.waitUntil(
-        answer(env, update).catch((error) => {
+        answer(env, update, url.origin).catch((error) => {
           console.error("Update failed:", error instanceof Error ? error.message : "unknown error");
         }),
       );
