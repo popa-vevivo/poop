@@ -3,138 +3,155 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#10101a">
-  <title>Vevivo AI</title>
+  <meta name="theme-color" content="#212121">
+  <title>vevivo AI</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
-    :root{color-scheme:dark;--bg:#10101a;--panel:#191925;--panel2:#20202f;--text:#f5f3ff;--muted:#a5a2b5;--line:#ffffff12;--violet:#9b7bff;--cyan:#68e5d3;--tg:var(--tg-theme-bg-color,#10101a)}
-    *{box-sizing:border-box}body{margin:0;background:radial-gradient(80% 42% at 50% -5%,#6843c552,transparent 72%),var(--tg);color:var(--text);font:15px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100dvh}
-    .app{width:min(760px,100%);height:100dvh;margin:auto;display:flex;flex-direction:column;padding:calc(14px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom))}
-    header{display:flex;align-items:center;justify-content:space-between;padding:4px 2px 18px}
-    .brand{display:flex;align-items:center;gap:11px}.mark{width:40px;height:40px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(145deg,#b59aff,#7051dc);box-shadow:0 7px 24px #7956e54d;color:white;font-size:20px;font-weight:800}
-    .title{font-size:17px;font-weight:750;letter-spacing:.1px}.subtitle{font-size:11px;color:var(--muted);margin-top:1px}
-    .quota{display:flex;align-items:center;gap:7px;background:#ffffff09;border:1px solid var(--line);border-radius:999px;padding:7px 10px;color:#d9d2f8;font-size:11px;font-weight:650}.dot{height:7px;width:7px;border-radius:50%;background:var(--cyan);box-shadow:0 0 11px #68e5d3}
-    .hero{border:1px solid #ffffff12;border-radius:23px;padding:18px 18px 16px;background:linear-gradient(135deg,#29233bdf,#191925e8);box-shadow:0 18px 55px #0002;position:relative;overflow:hidden}
-    .hero:after{content:"";position:absolute;width:170px;height:170px;right:-70px;top:-105px;border-radius:50%;background:#9b7bff29;filter:blur(8px)}
-    .eyebrow{font-size:10px;letter-spacing:1.4px;text-transform:uppercase;color:#bcaaff;font-weight:750}.hero h1{font-size:22px;line-height:1.18;margin:7px 0 7px;letter-spacing:-.45px}.hero p{margin:0;color:#beb9cf;font-size:13px;max-width:510px}
-    .chips{display:flex;gap:8px;overflow:auto;padding:12px 0 4px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}.chip{white-space:nowrap;border:1px solid var(--line);border-radius:999px;background:#ffffff08;color:#ded9ed;padding:8px 11px;font:inherit;font-size:12px;cursor:pointer}.chip:active{transform:scale(.97);background:#9b7bff22}
-    .feed{flex:1;min-height:130px;overflow:auto;padding:14px 1px 18px;scroll-behavior:smooth;display:flex;flex-direction:column;gap:11px}
-    .row{display:flex;animation:pop .22s ease both}.row.user{justify-content:flex-end}.bubble{max-width:min(88%,600px);padding:11px 13px;border-radius:17px;background:var(--panel);border:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere;box-shadow:0 6px 22px #0001}.user .bubble{background:linear-gradient(135deg,#6248bf,#5540a2);border-color:#ffffff12;border-bottom-right-radius:5px}.assistant .bubble{border-bottom-left-radius:5px}.meta{display:flex;align-items:center;gap:7px;margin:0 1px 6px;font-size:10px;color:var(--muted)}.user .meta{display:none}.badge{border-radius:999px;padding:3px 7px;background:#9b7bff20;color:#cbbcff;font-weight:650}
-    .typing{display:flex;gap:4px;padding:4px 2px}.typing i{width:5px;height:5px;background:#b8a6ff;border-radius:50%;animation:pulse .9s infinite}.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
-    .composer{background:#191925;border:1px solid #ffffff18;border-radius:20px;padding:8px;display:flex;align-items:flex-end;gap:8px;box-shadow:0 12px 35px #0003}.composer textarea{flex:1;resize:none;max-height:120px;min-height:42px;border:0;outline:0;background:transparent;color:var(--text);padding:10px 9px;font:inherit;font-size:14px}.composer textarea::placeholder{color:#777487}.send{width:42px;height:42px;border:0;border-radius:14px;background:linear-gradient(145deg,#a58aff,#7154df);color:#fff;font-size:19px;cursor:pointer;box-shadow:0 5px 15px #805be555}.send:disabled{opacity:.45;cursor:default}.bottom{display:flex;align-items:center;justify-content:space-between;padding:9px 4px 0;color:#777487;font-size:10px}.clear{border:0;background:none;color:#aaa5bb;font:inherit;font-size:11px;padding:4px;cursor:pointer}.notice{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translate(-50%,10px);opacity:0;pointer-events:none;background:#292638;border:1px solid #ffffff1a;padding:9px 13px;border-radius:12px;color:#ece8fb;font-size:12px;transition:.2s}.notice.show{opacity:1;transform:translate(-50%,0)}
-    @keyframes pop{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}@keyframes pulse{0%,60%,100%{opacity:.35;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
-    @media(min-width:600px){.app{padding-left:24px;padding-right:24px}.hero{padding:21px 23px}.hero h1{font-size:25px}.feed{padding-top:20px}}
+    :root{color-scheme:dark;--bg:#212121;--side:#171717;--surface:#2f2f2f;--surface-hover:#383838;--text:#ececec;--muted:#a0a0a0;--line:#ffffff16;--green:#a6e3a1;--content:768px}
+    *{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}body{height:100dvh;overflow:hidden}button,textarea{font:inherit;color:inherit}.shell{height:100dvh;display:flex;background:var(--bg)}
+    .sidebar{width:260px;flex:0 0 260px;background:var(--side);display:flex;flex-direction:column;padding:12px;transition:transform .22s ease,width .22s ease;z-index:4}.side-top{height:43px;display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}.brand{display:flex;align-items:center;gap:9px;font-size:16px;font-weight:650;letter-spacing:-.3px}.brand-icon{width:27px;height:27px;display:grid;place-items:center;border-radius:9px;background:#fff;color:#171717;font-size:17px;font-weight:850}.icon-btn{width:38px;height:38px;border:0;border-radius:10px;background:transparent;display:grid;place-items:center;color:#c5c5c5;cursor:pointer}.icon-btn:hover{background:#ffffff12}.icon-btn svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.new-chat{height:42px;border:1px solid #ffffff20;border-radius:11px;background:transparent;text-align:left;padding:0 12px;display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px}.new-chat:hover,.history-item:hover{background:#ffffff10}.new-chat svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8}.side-label{margin:27px 8px 9px;color:#858585;font-size:11px;font-weight:600}.history-item{display:flex;align-items:center;gap:10px;padding:10px;border-radius:9px;font-size:13px;color:#ddd}.history-dot{width:7px;height:7px;border-radius:50%;background:#999}.side-bottom{margin-top:auto;padding:11px 8px 3px;border-top:1px solid var(--line);font-size:12px;color:#9b9b9b;display:flex;align-items:center;gap:9px}.avatar{width:27px;height:27px;border-radius:50%;background:#2f695b;color:#e4fff3;display:grid;place-items:center;font-weight:700}
+    .main{min-width:0;flex:1;display:flex;flex-direction:column;position:relative}.topbar{height:56px;flex:0 0 56px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;position:relative;z-index:2}.top-left,.top-right{display:flex;align-items:center;gap:7px}.model{border:0;background:transparent;padding:8px 10px;border-radius:9px;display:flex;align-items:center;gap:8px;font-size:17px;font-weight:600;cursor:default}.model small{font-size:13px;color:#a8a8a8;font-weight:500}.model svg{width:14px;height:14px;stroke:#a8a8a8;fill:none;stroke-width:2}.top-right .icon-btn{width:36px;height:36px}
+    .conversation{flex:1;min-height:0;overflow:auto;scroll-behavior:smooth}.inner{width:min(var(--content),100%);margin:0 auto;padding:20px 24px 12px}.welcome{min-height:calc(100% - 8px);display:flex;flex-direction:column;justify-content:center;padding-bottom:65px}.welcome h1{font-size:30px;line-height:1.2;letter-spacing:-.8px;text-align:center;margin:0 0 25px;font-weight:600}.welcome-mark{display:none}.suggestions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 auto;width:min(600px,100%)}.suggestion{min-height:74px;border:1px solid #ffffff20;background:transparent;border-radius:14px;text-align:left;padding:12px 14px;cursor:pointer;color:#e5e5e5}.suggestion:hover{background:#ffffff0a}.suggestion strong{font-size:13px;font-weight:600;display:block;margin-bottom:3px}.suggestion span{display:block;color:#999;font-size:12px;line-height:1.35}
+    .messages{display:flex;flex-direction:column;gap:26px;padding:12px 0 24px}.message{animation:appear .18s ease both}.message.user{display:flex;justify-content:flex-end}.user-bubble{max-width:82%;padding:10px 16px;border-radius:20px;background:#303030;white-space:pre-wrap;overflow-wrap:anywhere}.assistant-body{white-space:pre-wrap;overflow-wrap:anywhere}.assistant-head{display:flex;align-items:center;gap:8px;margin:0 0 7px;font-size:13px;font-weight:650}.assistant-mark{width:23px;height:23px;border-radius:50%;background:#fff;color:#171717;display:grid;place-items:center;font-size:14px;font-weight:850}.provider{color:#969696;font-size:11px;font-weight:500}.actions{display:flex;gap:3px;margin-top:8px}.action{border:0;background:transparent;color:#888;padding:5px 7px;border-radius:7px;cursor:pointer;font-size:12px}.action:hover{background:#ffffff12;color:#ddd}.typing{display:flex;align-items:center;gap:5px;height:24px}.typing i{width:6px;height:6px;background:#bbb;border-radius:50%;animation:pulse .9s infinite}.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+    .compose-wrap{width:min(var(--content),100%);margin:0 auto;padding:8px 24px calc(10px + env(safe-area-inset-bottom));flex:0 0 auto}.composer{min-height:54px;border:1px solid #ffffff20;border-radius:27px;background:#303030;display:flex;align-items:flex-end;padding:6px 7px 6px 14px;gap:8px;box-shadow:0 5px 24px #0002}.composer:focus-within{border-color:#ffffff35}.composer textarea{flex:1;resize:none;max-height:180px;min-height:40px;border:0;outline:0;background:transparent;padding:10px 0;color:var(--text);font:inherit;font-size:15px;line-height:1.4}.composer textarea::placeholder{color:#9a9a9a}.send{width:40px;height:40px;border:0;border-radius:50%;background:#f0f0f0;color:#1a1a1a;display:grid;place-items:center;cursor:pointer;flex:0 0 auto}.send:hover{background:#dcdcdc}.send:disabled{opacity:.45;cursor:default}.send svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}.hint{text-align:center;color:#8e8e8e;font-size:11px;padding:8px 2px 0}.notice{position:fixed;left:50%;bottom:100px;transform:translate(-50%,10px);opacity:0;pointer-events:none;background:#373737;border:1px solid #ffffff1c;padding:9px 13px;border-radius:11px;color:#eee;font-size:12px;transition:.2s;z-index:8;max-width:90vw;text-align:center}.notice.show{opacity:1;transform:translate(-50%,0)}.backdrop{display:none}
+    @keyframes appear{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}@keyframes pulse{0%,60%,100%{opacity:.35;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
+    @media(max-width:700px){.sidebar{position:fixed;inset:0 auto 0 0;width:min(290px,84vw);transform:translateX(-102%);box-shadow:15px 0 60px #0006;padding-top:calc(12px + env(safe-area-inset-top));padding-bottom:calc(12px + env(safe-area-inset-bottom))}.sidebar.open{transform:translateX(0)}.backdrop.show{display:block;position:fixed;inset:0;background:#0008;z-index:3}.topbar{padding:0 10px}.model{font-size:16px}.inner{padding:18px 18px 8px}.welcome{padding-bottom:30px}.welcome h1{font-size:26px;margin-bottom:22px}.suggestions{grid-template-columns:1fr 1fr;gap:8px}.suggestion{min-height:82px;padding:10px}.suggestion span{font-size:11px}.compose-wrap{padding-left:12px;padding-right:12px}.messages{gap:22px}.user-bubble{max-width:88%}}
+    @media(max-width:390px){.suggestions{grid-template-columns:1fr}.suggestion{min-height:58px}.suggestion span{display:none}.topbar{height:52px;flex-basis:52px}}
   </style>
 </head>
 <body>
-  <main class="app">
-    <header>
-      <div class="brand"><div class="mark">v</div><div><div class="title">vevivo AI</div><div class="subtitle">твой чат, один общий контекст</div></div></div>
-      <div class="quota"><span class="dot"></span><span>FREE ROUTER</span></div>
-    </header>
-    <section class="hero">
-      <div class="eyebrow">умный маршрут · без лишних вызовов</div>
-      <h1>Спрашивай как обычно.</h1>
-      <p>Подбираю модель под задачу. Если у провайдера кончится квота — переключусь на другой и продолжу с этой же историей.</p>
-    </section>
-    <div class="chips" id="chips">
-      <button class="chip" data-prompt="Объясни простыми словами, как работает маршрутизация ИИ">✦ Объяснить</button>
-      <button class="chip" data-prompt="Помоги разобраться с ошибкой в коде: ">⌘ Код</button>
-      <button class="chip" data-prompt="Сравни варианты и коротко подскажи, что выбрать: ">⇄ Сравнить</button>
+<div class="shell">
+  <aside class="sidebar" id="sidebar" aria-label="Меню">
+    <div class="side-top">
+      <div class="brand"><span class="brand-icon">v</span><span>vevivo</span></div>
+      <button class="icon-btn" id="closeSidebar" aria-label="Закрыть меню">
+        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h11M4 18h16"/><path d="m17 10 3 2-3 2"/></svg>
+      </button>
     </div>
-    <section class="feed" id="feed" aria-live="polite"></section>
-    <form class="composer" id="form">
-      <textarea id="input" rows="1" placeholder="Напиши сообщение…" maxlength="6000"></textarea>
-      <button class="send" id="send" aria-label="Отправить">↑</button>
-    </form>
-    <div class="bottom"><span id="status">История синхронизирована с ботом</span><button class="clear" id="clear">Очистить чат</button></div>
+    <button class="new-chat" id="newChat">
+      <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Новый чат</span>
+    </button>
+    <div class="side-label">Текущий диалог</div>
+    <div class="history-item"><span class="history-dot"></span><span>Общий чат с ботом</span></div>
+    <div class="side-bottom"><span class="avatar">v</span><span>vevivo AI · бесплатный маршрут</span></div>
+  </aside>
+  <div class="backdrop" id="backdrop"></div>
+  <main class="main">
+    <header class="topbar">
+      <div class="top-left">
+        <button class="icon-btn" id="openSidebar" aria-label="Открыть меню">
+          <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <div class="model">vevivo AI <small>Авто</small><svg viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg></div>
+      </div>
+      <div class="top-right">
+        <button class="icon-btn" id="topNewChat" aria-label="Новый чат">
+          <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>
+        </button>
+      </div>
+    </header>
+    <section class="conversation" id="conversation" aria-live="polite">
+      <div class="inner" id="inner">
+        <div class="welcome" id="welcome">
+          <h1>Чем могу помочь?</h1>
+          <div class="suggestions">
+            <button class="suggestion" data-prompt="Объясни простыми словами, как работает искусственный интеллект"><strong>Объяснить тему</strong><span>Просто и на примере</span></button>
+            <button class="suggestion" data-prompt="Помоги найти и исправить ошибку в коде:"><strong>Помочь с кодом</strong><span>Разберём задачу вместе</span></button>
+            <button class="suggestion" data-prompt="Сравни варианты и подскажи, что выбрать:"><strong>Сравнить варианты</strong><span>Плюсы и минусы по делу</span></button>
+            <button class="suggestion" data-prompt="Составь пошаговый план для задачи:"><strong>Составить план</strong><span>Разложить всё по шагам</span></button>
+          </div>
+        </div>
+        <div class="messages" id="messages"></div>
+      </div>
+    </section>
+    <div class="compose-wrap">
+      <form class="composer" id="form">
+        <textarea id="input" rows="1" placeholder="Спроси что угодно" maxlength="6000" aria-label="Сообщение"></textarea>
+        <button class="send" id="send" aria-label="Отправить">
+          <svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+        </button>
+      </form>
+      <div class="hint" id="status">ИИ может ошибаться. Проверяй важную информацию.</div>
+    </div>
   </main>
-  <div class="notice" id="notice"></div>
+</div>
+<div class="notice" id="notice"></div>
 <script>
 (() => {
   const tg = window.Telegram?.WebApp;
-  const feed = document.getElementById("feed");
+  const conversation = document.getElementById("conversation");
+  const messages = document.getElementById("messages");
+  const welcome = document.getElementById("welcome");
   const input = document.getElementById("input");
   const send = document.getElementById("send");
   const status = document.getElementById("status");
   const notice = document.getElementById("notice");
+  const sidebar = document.getElementById("sidebar");
+  const backdrop = document.getElementById("backdrop");
   if (tg) { tg.ready(); tg.expand(); }
   const initData = tg?.initData || "";
-  function toast(text) { notice.textContent = text; notice.classList.add("show"); setTimeout(() => notice.classList.remove("show"), 2300); }
-  function addMessage(role, text, provider = "") {
-    const row = document.createElement("div");
-    row.className = "row " + role;
-    const bubble = document.createElement("div");
-    bubble.className = "bubble";
-    if (role === "assistant") {
-      const meta = document.createElement("div");
-      meta.className = "meta";
-      const label = document.createElement("span");
-      label.textContent = "VEVIVO AI";
-      meta.appendChild(label);
-      if (provider) {
-        const badge = document.createElement("span");
-        badge.className = "badge";
-        badge.textContent = provider;
-        meta.appendChild(badge);
-      }
-      bubble.appendChild(meta);
+  function toast(text) { notice.textContent=text; notice.classList.add("show"); setTimeout(()=>notice.classList.remove("show"),2400); }
+  function closeMenu(){sidebar.classList.remove("open");backdrop.classList.remove("show");}
+  function scrollBottom(){conversation.scrollTop=conversation.scrollHeight;}
+  function addMessage(role,text,provider=""){
+    welcome.hidden=true;
+    const row=document.createElement("article");
+    row.className="message "+(role==="user"?"user":"assistant");
+    if(role==="user"){
+      const body=document.createElement("div");body.className="user-bubble";body.textContent=text;row.appendChild(body);
+    }else{
+      const head=document.createElement("div");head.className="assistant-head";
+      const mark=document.createElement("span");mark.className="assistant-mark";mark.textContent="v";head.appendChild(mark);
+      const label=document.createElement("span");label.textContent="vevivo AI";head.appendChild(label);
+      if(provider){const badge=document.createElement("span");badge.className="provider";badge.textContent=provider;head.appendChild(badge);}
+      const body=document.createElement("div");body.className="assistant-body";body.textContent=text;row.append(head,body);
+      const actions=document.createElement("div");actions.className="actions";
+      const copy=document.createElement("button");copy.className="action";copy.type="button";copy.textContent="Копировать";
+      copy.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(text);toast("Скопировано");}catch{toast("Не удалось скопировать");}});
+      actions.appendChild(copy);row.appendChild(actions);
     }
-    const body = document.createElement("div");
-    body.textContent = text;
-    bubble.appendChild(body);
-    row.appendChild(bubble);
-    feed.appendChild(row);
-    feed.scrollTop = feed.scrollHeight;
-    return row;
+    messages.appendChild(row);scrollBottom();return row;
   }
-  function showTyping() {
-    const row = document.createElement("div");
-    row.className = "row assistant";
-    row.innerHTML = '<div class="bubble"><div class="meta">МАРШРУТИЗАТОР</div><div class="typing"><i></i><i></i><i></i></div></div>';
-    feed.appendChild(row); feed.scrollTop = feed.scrollHeight;
-    return row;
+  function showTyping(){
+    welcome.hidden=true;
+    const row=document.createElement("article");row.className="message assistant";
+    row.innerHTML='<div class="assistant-head"><span class="assistant-mark">v</span><span>vevivo AI</span></div><div class="typing"><i></i><i></i><i></i></div>';
+    messages.appendChild(row);scrollBottom();return row;
   }
-  async function api(path, options = {}) {
-    return fetch(path, { ...options, headers: { "content-type": "application/json", "x-telegram-init-data": initData, ...(options.headers || {}) } });
+  async function api(path,options={}){return fetch(path,{...options,headers:{"content-type":"application/json","x-telegram-init-data":initData,...(options.headers||{})}});}
+  async function loadHistory(){
+    if(!initData){addMessage("assistant","Открой приложение кнопкой /app внутри Telegram, чтобы связать его с историей бота.");input.disabled=true;send.disabled=true;return;}
+    try{
+      const response=await api("/api/history");if(!response.ok)throw new Error();
+      const data=await response.json();
+      if(data.history?.length)data.history.forEach(m=>addMessage(m.role==="user"?"user":"assistant",m.content,m.provider||""));
+    }catch{addMessage("assistant","Не удалось загрузить историю. Попробуй закрыть и снова открыть приложение.");}
   }
-  async function loadHistory() {
-    if (!initData) { addMessage("assistant", "Открой это приложение кнопкой /app внутри Telegram — так я смогу безопасно привязать чат к твоей истории."); input.disabled = true; send.disabled = true; return; }
-    try {
-      const response = await api("/api/history");
-      if (!response.ok) throw new Error();
-      const data = await response.json();
-      if (!data.history?.length) addMessage("assistant", "На связи. История общая с личным чатом бота — можно писать здесь или прямо в переписке.");
-      else data.history.forEach((m) => addMessage(m.role === "user" ? "user" : "assistant", m.content, m.provider || ""));
-    } catch { addMessage("assistant", "Не удалось загрузить историю. Попробуй закрыть и открыть приложение снова."); }
+  async function clearChat(){
+    if(!initData){toast("Открой приложение из Telegram");return;}
+    if(!confirm("Очистить общую историю в приложении и боте?"))return;
+    try{const response=await api("/api/clear",{method:"POST",body:"{}"});if(!response.ok)throw new Error();messages.innerHTML="";welcome.hidden=false;status.textContent="ИИ может ошибаться. Проверяй важную информацию.";closeMenu();toast("История очищена");}
+    catch{toast("Не получилось очистить историю");}
   }
-  document.getElementById("form").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const text = input.value.trim();
-    if (!text || send.disabled) return;
-    send.disabled = true; input.disabled = true;
-    const wait = showTyping();
-    try {
-      const response = await api("/api/chat", { method: "POST", body: JSON.stringify({ text }) });
-      const data = await response.json();
-      wait.remove();
-      if (!response.ok) { toast(data.error || "ИИ не ответил"); return; }
-      addMessage("user", text);
-      addMessage("assistant", data.answer, data.provider);
-      status.textContent = "Модель: " + data.model;
-      input.value = ""; input.style.height = "42px";
-    } catch { wait.remove(); toast("Связь пропала. Сообщение осталось в поле — отправь ещё раз."); }
-    finally { input.disabled = false; send.disabled = false; input.focus(); }
+  document.getElementById("form").addEventListener("submit",async event=>{
+    event.preventDefault();const text=input.value.trim();if(!text||send.disabled)return;
+    addMessage("user",text);input.value="";input.style.height="40px";send.disabled=true;input.disabled=true;
+    const wait=showTyping();
+    try{
+      const response=await api("/api/chat",{method:"POST",body:JSON.stringify({text})});const data=await response.json();wait.remove();
+      if(!response.ok){addMessage("assistant",data.error||"ИИ не ответил.");return;}
+      addMessage("assistant",data.answer,data.provider||"");status.textContent="Маршрут: "+(data.route||"автоматический");
+    }catch{wait.remove();addMessage("assistant","Связь прервалась. Попробуй отправить сообщение ещё раз.");}
+    finally{input.disabled=false;send.disabled=false;input.focus();}
   });
-  input.addEventListener("input", () => { input.style.height = "42px"; input.style.height = Math.min(input.scrollHeight, 120) + "px"; });
-  input.addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); document.getElementById("form").requestSubmit(); } });
-  document.getElementById("chips").addEventListener("click", (event) => { const button = event.target.closest("[data-prompt]"); if (button) { input.value = button.dataset.prompt; input.focus(); input.dispatchEvent(new Event("input")); } });
-  document.getElementById("clear").addEventListener("click", async () => {
-    if (!initData || !confirm("Очистить общую историю чата?")) return;
-    const response = await api("/api/clear", { method: "POST", body: "{}" });
-    if (response.ok) { feed.innerHTML = ""; addMessage("assistant", "Чисто. Начинаем заново."); toast("История очищена"); }
-    else toast("Не получилось очистить историю");
-  });
+  input.addEventListener("input",()=>{input.style.height="40px";input.style.height=Math.min(input.scrollHeight,180)+"px";});
+  input.addEventListener("keydown",event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();document.getElementById("form").requestSubmit();}});
+  document.querySelector(".suggestions").addEventListener("click",event=>{const button=event.target.closest("[data-prompt]");if(button){input.value=button.dataset.prompt+" ";input.focus();input.dispatchEvent(new Event("input"));}});
+  document.getElementById("openSidebar").addEventListener("click",()=>{sidebar.classList.add("open");backdrop.classList.add("show");});
+  document.getElementById("closeSidebar").addEventListener("click",closeMenu);
+  backdrop.addEventListener("click",closeMenu);
+  document.getElementById("newChat").addEventListener("click",clearChat);
+  document.getElementById("topNewChat").addEventListener("click",clearChat);
   loadHistory();
 })();
 </script>
