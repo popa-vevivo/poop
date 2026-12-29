@@ -181,8 +181,25 @@ function incomingMedia(msg) {
   if (msg.video) return { fileId: msg.video.file_id, mimeType: msg.video.mime_type || "video/mp4", label: "видео" };
   if (msg.video_note) return { fileId: msg.video_note.file_id, mimeType: "video/mp4", label: "видеосообщение" };
   if (msg.photo?.length) return { fileId: msg.photo[msg.photo.length - 1].file_id, mimeType: "image/jpeg", label: "фото" };
-  if (msg.document && /^(audio|video)\//i.test(msg.document.mime_type || "")) {
-    return { fileId: msg.document.file_id, mimeType: msg.document.mime_type, label: (msg.document.mime_type || "").startsWith("audio/") ? "аудио" : "видео" };
+  if (msg.document) {
+    const mimeType = msg.document.mime_type || "application/octet-stream";
+    const filename = String(msg.document.file_name || "").toLowerCase();
+    if (mimeType === "application/pdf" || filename.endsWith(".pdf")) {
+      return { fileId: msg.document.file_id, mimeType: "application/pdf", label: "PDF", format: "pdf", filename: msg.document.file_name || "document.pdf" };
+    }
+    if (mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" || filename.endsWith(".docx")) {
+      return { fileId: msg.document.file_id, mimeType, label: "Word", format: "docx", filename: msg.document.file_name || "document.docx" };
+    }
+    if (mimeType === "application/vnd.openxmlformats-officedocument.presentationml.presentation" || filename.endsWith(".pptx")) {
+      return { fileId: msg.document.file_id, mimeType, label: "PowerPoint", format: "pptx", filename: msg.document.file_name || "presentation.pptx" };
+    }
+    if (/^(audio|video)\//i.test(mimeType)) {
+      return { fileId: msg.document.file_id, mimeType, label: mimeType.startsWith("audio/") ? "аудио" : "видео", format: "media" };
+    }
+    if (["text/plain", "text/markdown", "text/csv"].includes(mimeType) || /\.(txt|md|csv)$/i.test(filename)) {
+      return { fileId: msg.document.file_id, mimeType: mimeType.startsWith("text/") ? mimeType : "text/plain", label: "текстовый файл", format: "text", filename: msg.document.file_name || "document.txt" };
+    }
+    return { fileId: msg.document.file_id, mimeType, label: "файл", format: "unsupported", filename: msg.document.file_name || "без имени" };
   }
   return null;
 }
@@ -207,6 +224,72 @@ async function downloadTelegramMedia(env, media) {
   if (!bytes.length) throw new Error("Telegram прислал пустой файл.");
   if (bytes.length > 14 * 1024 * 1024) throw new Error("Файл слишком большой для бесплатного анализа. Отправь голосовое или видео размером до 14 МБ.");
   return bytes;
+}
+
+async function extractOfficeText(bytes, format) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let endRecord = -1;
+  const floor = Math.max(0, bytes.length - 65_557);
+  for (let pos = bytes.length - 22; pos >= floor; pos--) {
+    if (view.getUint32(pos, true) === 0x06054b50) { endRecord = pos; break; }
+  }
+  if (endRecord < 0) throw new Error("Не удалось прочитать архив Word/PowerPoint. Возможно, файл повреждён или защищён паролем.");
+  const count = view.getUint16(endRecord + 10, true);
+  let cursor = view.getUint32(endRecord + 16, true);
+  if (count > 2_000) throw new Error("В документе слишком много частей для бесплатного анализа.");
+  const decoder = new TextDecoder();
+  const parts = [];
+  for (let index = 0; index < count; index++) {
+    if (view.getUint32(cursor, true) !== 0x02014b50) throw new Error("Структура документа Word/PowerPoint повреждена.");
+    const method = view.getUint16(cursor + 10, true);
+    const compressedSize = view.getUint32(cursor + 20, true);
+    const uncompressedSize = view.getUint32(cursor + 24, true);
+    const nameLength = view.getUint16(cursor + 28, true);
+    const extraLength = view.getUint16(cursor + 30, true);
+    const commentLength = view.getUint16(cursor + 32, true);
+    const localOffset = view.getUint32(cursor + 42, true);
+    const name = decoder.decode(bytes.subarray(cursor + 46, cursor + 46 + nameLength));
+    const wanted = format === "docx"
+      ? name === "word/document.xml"
+      : /^ppt\/slides\/slide\d+\.xml$/.test(name);
+    if (wanted) {
+      if (uncompressedSize > 12 * 1024 * 1024) throw new Error("Текстовая часть документа слишком большая для бесплатного анализа.");
+      if (view.getUint32(localOffset, true) !== 0x04034b50) throw new Error("Не удалось прочитать часть документа.");
+      const localNameLength = view.getUint16(localOffset + 26, true);
+      const localExtraLength = view.getUint16(localOffset + 28, true);
+      const dataOffset = localOffset + 30 + localNameLength + localExtraLength;
+      const compressed = bytes.subarray(dataOffset, dataOffset + compressedSize);
+      let xml;
+      if (method === 0) xml = decoder.decode(compressed);
+      else if (method === 8) {
+        const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+        xml = await new Response(stream).text();
+      } else throw new Error("Этот тип сжатия Word/PowerPoint пока не поддерживается.");
+      const paragraphTag = format === "docx" ? "w:p" : "a:p";
+      const textTag = format === "docx" ? "w:t" : "a:t";
+      const chunks = xml.split(new RegExp(`</${paragraphTag}>`, "i"));
+      for (const chunk of chunks) {
+        const values = [...chunk.matchAll(new RegExp(`<${textTag}\\b[^>]*>([\\s\\S]*?)</${textTag}>`, "g"))]
+          .map((match) => match[1]
+            .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+            .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+            .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+            .replace(/&#x([\da-f]+);/gi, (_, code) => String.fromCodePoint(parseInt(code, 16))));
+        if (values.length) parts.push(values.join(""));
+      }
+    }
+    cursor += 46 + nameLength + extraLength + commentLength;
+  }
+  if (!parts.length) throw new Error(format === "docx" ? "В Word не нашёлся текст для анализа." : "В PowerPoint не нашёлся текст на слайдах.");
+  const text = parts.join("\n").replace(/[ \t]+\n/g, "\n").trim();
+  return text.length > 80_000 ? text.slice(0, 80_000) + "\n\n[Дальше документ обрезан по размеру]" : text;
+}
+
+async function extractDocumentText(bytes, media) {
+  if (media.format === "docx" || media.format === "pptx") return extractOfficeText(bytes, media.format);
+  const text = new TextDecoder().decode(bytes).replace(/\0/g, "").replace(/^\uFEFF/, "").trim();
+  if (!text) throw new Error("В текстовом файле нет содержимого.");
+  return text.length > 80_000 ? text.slice(0, 80_000) + "\n\n[Дальше документ обрезан по размеру]" : text;
 }
 
 async function generateMediaReply(env, history, userText, media, bytes) {
@@ -307,7 +390,7 @@ async function answer(env, update, appBaseUrl) {
     return;
   }
   if (text.startsWith("/help")) {
-    await sendText(env, chatId, "Команды: /start, /help, /app, /clear, /route <текст>. Можно прислать текст, фото, голосовое, аудио или видео; для медиа анализ работает через Gemini.", msg.message_id);
+    await sendText(env, chatId, "Команды: /start, /help, /app, /clear, /route <текст>. Можно прислать текст, фото, голосовое, аудио, видео, PDF, DOCX, PPTX, TXT, MD или CSV.", msg.message_id);
     return;
   }
   if (text.startsWith("/clear")) {
@@ -337,6 +420,7 @@ async function answer(env, update, appBaseUrl) {
   else if (!userText && media?.label === "видео") userText = "Проанализируй видео и его звук, кратко опиши содержание и основные события.";
   else if (!userText && media?.label === "аудио") userText = "Прослушай аудио, кратко передай его смысл и ответь на вопрос или просьбу, если они там есть.";
   else if (!userText && media?.label === "фото") userText = "Опиши это фото и ответь на вопрос по нему.";
+  else if (!userText && ["pdf", "docx", "pptx", "text"].includes(media?.format)) userText = "Проанализируй документ, кратко опиши содержание и основные выводы.";
   const route = classify(userText);
   const history = (await env.HISTORY.get(key, "json")) || [];
   const messages = [
@@ -346,11 +430,28 @@ async function answer(env, update, appBaseUrl) {
   ];
   await telegram(env, "sendChatAction", { chat_id: chatId, action: "typing" });
   try {
-    const mediaBytes = media ? await downloadTelegramMedia(env, media) : null;
-    const result = media
-      ? await generateMediaReply(env, history, userText, media, mediaBytes)
-      : await generateReply(env, messages, route);
-    const savedUserText = media ? `${userText}\n[${media.label} обработано]` : userText;
+    let result;
+    let savedUserText = userText;
+    if (media?.format === "unsupported") {
+      throw new Error("Пока понимаю PDF, DOCX, PPTX, TXT, MD и CSV, а также фото, голосовые и видео.");
+    } else if (media?.format === "docx" || media?.format === "pptx" || media?.format === "text") {
+      const mediaBytes = await downloadTelegramMedia(env, media);
+      const documentText = await extractDocumentText(mediaBytes, media);
+      const documentPrompt = `${userText}\n\nФайл: ${media.filename}\nТекст документа:\n${documentText}`;
+      const documentMessages = [
+        { role: "system", content: SYSTEM_PROMPT },
+        ...history.slice(-4),
+        { role: "user", content: documentPrompt },
+      ];
+      result = await generateReply(env, documentMessages, classify(documentPrompt));
+      savedUserText = `${userText}\n[${media.label} ${media.filename} обработан]`;
+    } else if (media) {
+      const mediaBytes = await downloadTelegramMedia(env, media);
+      result = await generateMediaReply(env, history, userText, media, mediaBytes);
+      savedUserText = `${userText}\n[${media.label} обработан]`;
+    } else {
+      result = await generateReply(env, messages, route);
+    }
     const nextHistory = [...history.slice(-8), { role: "user", content: savedUserText }, { role: "assistant", content: result.answer, provider: result.provider }].slice(-10);
     await env.HISTORY.put(key, JSON.stringify(nextHistory), { expirationTtl: 259200 });
     await sendText(env, chatId, result.answer, msg.message_id);
