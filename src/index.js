@@ -100,9 +100,10 @@ async function generateReply(env, messages, route, hasImage = false) {
   ready.sort((a, b) => (a.id === active ? -1 : b.id === active ? 1 : PROVIDER_ORDER.indexOf(a.id) - PROVIDER_ORDER.indexOf(b.id)));
   const failures = [];
   for (const provider of ready) {
+    let providerTimeout;
     try {
       const controller = new AbortController();
-      const providerTimeout = setTimeout(() => controller.abort(), 25_000);
+      providerTimeout = setTimeout(() => controller.abort(), 25_000);
       const response = await fetch(provider.url, {
         method: "POST",
         signal: controller.signal,
@@ -131,7 +132,7 @@ async function generateReply(env, messages, route, hasImage = false) {
         await env.HISTORY.put("provider:active", provider.id, { expirationTtl: 30 * 24 * 60 * 60 });
         return { answer: answer.slice(0, 15000), provider: provider.label, model: data.model || provider.model };
       }
-      const detail = (await response.text()).replace(/\\s+/g, " ").trim().slice(0, 220);
+      const detail = (await response.text()).replace(/\s+/g, " ").trim().slice(0, 220);
       clearTimeout(providerTimeout);
       failures.push(`${provider.label}: HTTP ${response.status}${detail ? ` — ${detail}` : ""}`);
       if ([401, 403, 429, 502, 503, 504].includes(response.status)) {
