@@ -67,7 +67,7 @@
     <div class="compose-wrap">
       <div class="image-preview" id="imagePreview"><img id="previewImage" alt="Предпросмотр изображения"><span id="previewName"></span><button type="button" id="removeImage" aria-label="Убрать изображение">×</button></div>
       <form class="composer" id="form">
-        <input id="imageInput" type="file" accept="image/*" hidden>
+        <input id="imageInput" type="file" accept="image/jpeg,image/png,image/webp" hidden>
         <button class="attach" id="attach" type="button" aria-label="Добавить фото"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></button>
         <textarea id="input" rows="1" placeholder="Спроси что угодно" maxlength="6000" aria-label="Сообщение"></textarea>
         <button class="send" id="send" aria-label="Отправить">
@@ -154,7 +154,7 @@
     finally{input.disabled=false;send.disabled=false;document.getElementById("attach").disabled=false;attachedImage=null;imageInput.value="";previewImage.removeAttribute("src");imagePreview.classList.remove("show");input.focus();}
   });
   document.getElementById("attach").addEventListener("click",()=>imageInput.click());
-  imageInput.addEventListener("change",()=>{const file=imageInput.files?.[0];if(!file)return;if(!file.type.startsWith("image/")){toast("Выбери файл изображения");imageInput.value="";return;}if(file.size>4*1024*1024){toast("Изображение должно быть меньше 4 МБ");imageInput.value="";return;}const reader=new FileReader();reader.onload=()=>{const dataUrl=String(reader.result||"");attachedImage={mime:file.type,data:dataUrl.split(",")[1]||"",dataUrl};previewImage.src=dataUrl;previewName.textContent=file.name;imagePreview.classList.add("show");};reader.readAsDataURL(file);});
+  imageInput.addEventListener("change",()=>{const file=imageInput.files?.[0];if(!file)return;if(!["image/jpeg","image/png","image/webp"].includes(file.type)){toast("Поддерживаются JPG, PNG и WebP");imageInput.value="";return;}if(file.size>4*1024*1024){toast("Изображение должно быть меньше 4 МБ");imageInput.value="";return;}const reader=new FileReader();reader.onload=()=>{const dataUrl=String(reader.result||"");attachedImage={mime:file.type,data:dataUrl.split(",")[1]||"",dataUrl};previewImage.src=dataUrl;previewName.textContent=file.name;imagePreview.classList.add("show");};reader.readAsDataURL(file);});
   document.getElementById("removeImage").addEventListener("click",()=>{attachedImage=null;imageInput.value="";previewImage.removeAttribute("src");imagePreview.classList.remove("show");});
   input.addEventListener("input",()=>{input.style.height="40px";input.style.height=Math.min(input.scrollHeight,180)+"px";});
   input.addEventListener("keydown",event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();document.getElementById("form").requestSubmit();}});
