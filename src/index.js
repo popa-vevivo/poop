@@ -457,6 +457,18 @@ async function answer(env, update, appBaseUrl) {
       ];
       result = await generateReply(env, documentMessages, classify(documentPrompt));
       savedUserText = `${userText}\n[${media.label} ${media.filename} обработан]`;
+    } else if (media?.label === "фото") {
+      const mediaBytes = await downloadTelegramMedia(env, media);
+      const photoContent = [
+        { type: "text", text: userText },
+        { type: "image_url", image_url: { url: `data:${media.mimeType};base64,${bytesToBase64(mediaBytes)}` } },
+      ];
+      result = await generateReply(env, [
+        { role: "system", content: SYSTEM_PROMPT },
+        ...history.slice(-8),
+        { role: "user", content: photoContent },
+      ], route, true);
+      savedUserText = `${userText}\n[фото обработано]`;
     } else if (media) {
       const mediaBytes = await downloadTelegramMedia(env, media);
       result = await generateMediaReply(env, history, userText, media, mediaBytes);
