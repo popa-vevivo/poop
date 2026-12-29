@@ -429,6 +429,8 @@ async function answer(env, update, appBaseUrl) {
     { role: "user", content: userText },
   ];
   await telegram(env, "sendChatAction", { chat_id: chatId, action: "typing" });
+  const isVideoNote = Boolean(msg.video_note);
+  if (isVideoNote) await sendText(env, chatId, "Кружок получил, сейчас посмотрю.", msg.message_id);
   try {
     let result;
     let savedUserText = userText;
@@ -456,7 +458,9 @@ async function answer(env, update, appBaseUrl) {
     await env.HISTORY.put(key, JSON.stringify(nextHistory), { expirationTtl: 259200 });
     await sendText(env, chatId, result.answer, msg.message_id);
   } catch (error) {
-    await sendText(env, chatId, error instanceof Error ? error.message : "Все ИИ сейчас недоступны. История сохранена.", msg.message_id);
+    const detail = error instanceof Error ? error.message : "Все ИИ сейчас недоступны. История сохранена.";
+    console.error("Media processing failed:", media?.label, detail);
+    await sendText(env, chatId, isVideoNote ? `Кружок получил, но не смог разобрать: ${detail}` : detail, msg.message_id);
   }
 }
 export default {
