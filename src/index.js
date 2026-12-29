@@ -346,7 +346,6 @@ async function answer(env, update, appBaseUrl) {
   if (!msg?.from) return;
   const media = incomingMedia(msg);
   const text = String(msg.text || msg.caption || "").trim();
-  if (!text && !media) return;
   const chatId = msg.chat.id;
   const userId = msg.from.id;
   const key = `history:${chatId}:${userId}`;
@@ -412,6 +411,12 @@ async function answer(env, update, appBaseUrl) {
     const repliedToBot = msg.reply_to_message?.from?.is_bot &&
       (!botName || msg.reply_to_message.from.username?.toLowerCase() === botName);
     if (!mentioned && !repliedToBot && !text.startsWith("/ask ")) return;
+  }
+
+  if (!text && !media) {
+    const type = msg.sticker ? "стикеры" : msg.animation ? "GIF-анимации" : msg.location || msg.venue ? "геолокацию" : msg.contact ? "контакты" : msg.poll ? "опросы" : msg.dice ? "игровые кубики" : msg.game ? "игры" : "этот тип сообщения";
+    await sendText(env, chatId, `Пока не умею разбирать ${type}. Могу обработать текст, фото, голосовые, аудио, видео и кружки, а также PDF, DOCX, PPTX, TXT, MD и CSV.`, msg.message_id);
+    return;
   }
 
   let userText = text.replace(/^\/ask(?:@\w+)?\s*/i, "").slice(0, 6000);
@@ -527,8 +532,16 @@ export default {
     try {
       const update = await request.json();
       ctx.waitUntil(
-        answer(env, update, url.origin).catch((error) => {
+        answer(env, update, url.origin).catch(async (error) => {
           console.error("Update failed:", error instanceof Error ? error.message : "unknown error");
+          const message = update?.message;
+          if (message?.chat?.id) {
+            try {
+              await sendText(env, message.chat.id, "Не получилось обработать сообщение из-за внутренней ошибки. Попробуй отправить его ещё раз.", message.message_id);
+            } catch (sendError) {
+              console.error("Could not send fallback message:", sendError instanceof Error ? sendError.message : "unknown error");
+            }
+          }
         }),
       );
       return new Response("ok");
