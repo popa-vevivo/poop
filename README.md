@@ -1,60 +1,28 @@
-# Хам-бот
+# Vevivo AI
 
-Telegram-бот с язвительным ИИ-собеседником, статистикой, напоминаниями и административными командами. Для генерации текста используется Groq API в рамках доступной бесплатной квоты. Квоты и доступные модели зависят от текущих правил Groq.
+A serverless Telegram AI assistant with a chat-style Mini App. It classifies text requests by complexity, routes them across configured providers, and preserves conversation history.
 
-## Что умеет
+## Features
 
-- Поддерживает диалог с контекстом последних сообщений.
-- Отвечает с дерзким юмором, но без травли по личным признакам и шуток о самоповреждении.
-- `/clear` очищает контекст беседы.
-- `/start`, `/help`, `/stats` и административные команды из прежней версии сохранены.
-- Работает через Telegram long polling, запускайте только один экземпляр для одного токена.
+- Automatic model selection and provider fallback for text conversations.
+- A Telegram Mini App with separate saved chats and a familiar chat interface.
+- Photo understanding through the available vision providers.
+- Telegram support for PDFs, Word and PowerPoint text extraction, TXT, Markdown, CSV, voice messages, audio, videos, and video notes through compatible model routes.
+- A concise, sarcastic Russian-speaking assistant persona with a short-term conversation context.
+- Cloudflare Workers webhook deployment, with Workers KV for history and provider cooldowns.
+- No image generation.
 
-## Подготовка
+Audio and video analysis uses the provider route configured for those media types. Provider availability and free quotas can change, so a temporary model outage can interrupt a request.
 
-1. В BotFather отзовите любой токен, который уже отправляли в чат или сохраняли в GitHub. Создайте новый токен и добавьте его только в настройки переменных окружения хостинга. Не отправляйте токен в чат и не записывайте его в файлы репозитория.
-2. Создайте API-ключ Groq в аккаунте Groq и добавьте его как `GROQ_API_KEY`. Бесплатный доступ ограничен квотами и может меняться; ключ не требуется добавлять в GitHub.
-3. Укажите Telegram ID администратора в `BOT_ADMIN_IDS` (можно несколько ID через запятую).
+## Deployment
 
-## Запуск локально
+Follow the [Cloudflare Worker setup guide](cloudflare/README.md). Configure Telegram and AI API keys as Cloudflare secrets; never commit tokens or API keys.
 
-```bash
-python -m venv .venv
-python -m pip install -r requirements.txt
-```
+## Project structure
 
-Linux/macOS:
-
-```bash
-export TELEGRAM_BOT_TOKEN='новый-токен-из-BotFather'
-export GROQ_API_KEY='ключ-из-Groq'
-export BOT_ADMIN_IDS='1831770504'
-python main.py
-```
-
-PowerShell:
-
-```powershell
-$env:TELEGRAM_BOT_TOKEN = 'новый-токен-из-BotFather'
-$env:GROQ_API_KEY = 'ключ-из-Groq'
-$env:BOT_ADMIN_IDS = '1831770504'
-python main.py
-```
-
-По умолчанию используется `openai/gpt-oss-20b`. Чтобы сменить модель, задайте `GROQ_MODEL` на модель, доступную в вашем аккаунте Groq.
-
-## Развёртывание
-
-Создайте Background Worker на выбранном хостинге с командой сборки `pip install -r requirements.txt` и командой запуска `python main.py`. В настройках сервиса задайте `TELEGRAM_BOT_TOKEN`, `GROQ_API_KEY` и `BOT_ADMIN_IDS` как переменные окружения/секреты. Не запускайте второй экземпляр бота с тем же Telegram-токеном.
-
-## Основные файлы
-
-| Файл | Назначение |
+| Path | Purpose |
 | --- | --- |
-| `main.py` | Telegram-обработчики, ИИ-диалог, статистика и напоминания |
-| `config.py` | Пример чтения настроек из окружения |
-| `requirements.txt` | Python-зависимости |
-| `.env.example` | Имена необходимых переменных без секретных значений |
-| `render.yaml` | Шаблон фонового сервиса Render |
+| `src/index.js` | Telegram webhook, provider routing, media handling, and Mini App API |
+| `public/index.html` | Telegram Mini App interface |
+| `cloudflare/README.md` | Deployment and Cloudflare configuration |
 
-Файлы статистики и базы данных содержат данные пользователей. Не публикуйте их в открытых репозиториях.
