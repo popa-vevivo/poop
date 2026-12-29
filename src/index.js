@@ -200,6 +200,7 @@ async function downloadTelegramMedia(env, media) {
   const fileInfo = await telegram(env, "getFile", { file_id: media.fileId });
   const filePath = fileInfo?.result?.file_path;
   if (!fileInfo?.ok || !filePath) throw new Error("Telegram не смог подготовить этот файл.");
+  if (fileInfo.result.file_size > 14 * 1024 * 1024) throw new Error("Файл слишком большой для бесплатного анализа. Отправь голосовое или видео размером до 14 МБ.");
   const response = await fetch(`https://api.telegram.org/file/bot${env.TELEGRAM_BOT_TOKEN}/${filePath}`);
   if (!response.ok) throw new Error(`Не удалось скачать файл из Telegram (HTTP ${response.status}).`);
   const bytes = new Uint8Array(await response.arrayBuffer());
@@ -221,7 +222,7 @@ async function generateMediaReply(env, history, userText, media, bytes) {
     role: "user",
     parts: [
       { text: userText },
-      { inline_data: { mime_type: media.mimeType, data: bytesToBase64(bytes) } },
+      { inlineData: { mimeType: media.mimeType, data: bytesToBase64(bytes) } },
     ],
   });
   const controller = new AbortController();
@@ -232,9 +233,9 @@ async function generateMediaReply(env, history, userText, media, bytes) {
       signal: controller.signal,
       headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
       body: JSON.stringify({
-        system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
         contents,
-        generation_config: { temperature: 0.65, max_output_tokens: 700 },
+        generationConfig: { temperature: 0.65, maxOutputTokens: 700 },
       }),
     });
     const data = await response.json().catch(() => ({}));
