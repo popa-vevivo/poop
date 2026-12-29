@@ -114,7 +114,7 @@ async function generateReply(env, messages, route, hasImage = false) {
         },
         body: JSON.stringify({
           model: provider.model,
-          messages,
+          messages: messages.map(({ role, content }) => ({ role, content })),
           temperature: 0.75,
           max_tokens: route.tier === "strong" ? 500 : 300,
         }),
