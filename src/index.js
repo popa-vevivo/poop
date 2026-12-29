@@ -86,8 +86,8 @@ async function signedTelegramUser(request, env) {
   } catch { return null; }
 }
 
-async function generateReply(env, messages, route) {
-  const configured = PROVIDER_ORDER.map((id) => getProvider(env, id, route)).filter(Boolean);
+async function generateReply(env, messages, route, hasImage = false) {
+  const configured = PROVIDER_ORDER.map((id) => getProvider(env, id, route)).filter((p) => p && (!hasImage || p.id !== "groq"));
   if (!configured.length) throw new Error("Подключи хотя бы один бесплатный API-ключ в Cloudflare Secrets.");
   const states = await Promise.all(configured.map(async (p) => [p.id, await env.HISTORY.get(`provider:cooldown:${p.id}`, "json")]));
   const cooldowns = new Map(states);
@@ -254,18 +254,27 @@ export default {
       if (!user) return Response.json({ error: "Не удалось подтвердить Telegram." }, { status: 401 });
       let body;
       try { body = await request.json(); } catch { return Response.json({ error: "Некорректный запрос." }, { status: 400 }); }
-      const userText = String(body?.text || "").trim().slice(0, 6000);
-      if (!userText) return Response.json({ error: "Напиши сообщение." }, { status: 400 });
+      let userText = String(body?.text || "").trim().slice(0, 6000);
+      const image = body?.image || null;
+      if (image && (!["image/jpeg", "image/png", "image/webp"].includes(image.mime) || typeof image.data !== "string" || image.data.length > 5_600_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(image.data))) {
+        return Response.json({ error: "Фото должно быть JPG, PNG или WebP и не больше 4 МБ." }, { status: 400 });
+      }
+      if (!userText && image) userText = "Опиши это изображение.";
+      if (!userText) return Response.json({ error: "Напиши сообщение или прикрепи фото." }, { status: 400 });
       const key = `history:${user.id}:${user.id}`;
       const history = (await env.HISTORY.get(key, "json")) || [];
       const route = classify(userText);
+      const userContent = image
+        ? [{ type: "text", text: userText }, { type: "image_url", image_url: { url: `data:${image.mime};base64,${image.data}` } }]
+        : userText;
       try {
         const result = await generateReply(env, [
           { role: "system", content: SYSTEM_PROMPT },
           ...history.slice(-8),
-          { role: "user", content: userText },
-        ], route);
-        const nextHistory = [...history.slice(-8), { role: "user", content: userText }, { role: "assistant", content: result.answer, provider: result.provider }].slice(-10);
+          { role: "user", content: userContent },
+        ], route, Boolean(image));
+        const savedUserText = image ? `${userText}\n[Пользователь прикрепил фото]` : userText;
+        const nextHistory = [...history.slice(-8), { role: "user", content: savedUserText }, { role: "assistant", content: result.answer, provider: result.provider }].slice(-10);
         await env.HISTORY.put(key, JSON.stringify(nextHistory), { expirationTtl: 259200 });
         return Response.json({ answer: result.answer, provider: result.provider, model: result.model, route: route.reason });
       } catch (error) {
