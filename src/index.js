@@ -175,12 +175,96 @@ async function sendText(env, chatId, text, replyTo) {
   }
 }
 
+function incomingMedia(msg) {
+  if (msg.voice) return { fileId: msg.voice.file_id, mimeType: msg.voice.mime_type || "audio/ogg", label: "голосовое сообщение" };
+  if (msg.audio) return { fileId: msg.audio.file_id, mimeType: msg.audio.mime_type || "audio/mpeg", label: "аудио" };
+  if (msg.video) return { fileId: msg.video.file_id, mimeType: msg.video.mime_type || "video/mp4", label: "видео" };
+  if (msg.video_note) return { fileId: msg.video_note.file_id, mimeType: "video/mp4", label: "видеосообщение" };
+  if (msg.photo?.length) return { fileId: msg.photo[msg.photo.length - 1].file_id, mimeType: "image/jpeg", label: "фото" };
+  if (msg.document && /^(audio|video)\//i.test(msg.document.mime_type || "")) {
+    return { fileId: msg.document.file_id, mimeType: msg.document.mime_type, label: (msg.document.mime_type || "").startsWith("audio/") ? "аудио" : "видео" };
+  }
+  return null;
+}
+
+function bytesToBase64(bytes) {
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
+  }
+  return btoa(binary);
+}
+
+async function downloadTelegramMedia(env, media) {
+  if (!env.TELEGRAM_BOT_TOKEN) throw new Error("Не настроен токен Telegram-бота.");
+  const fileInfo = await telegram(env, "getFile", { file_id: media.fileId });
+  const filePath = fileInfo?.result?.file_path;
+  if (!fileInfo?.ok || !filePath) throw new Error("Telegram не смог подготовить этот файл.");
+  const response = await fetch(`https://api.telegram.org/file/bot${env.TELEGRAM_BOT_TOKEN}/${filePath}`);
+  if (!response.ok) throw new Error(`Не удалось скачать файл из Telegram (HTTP ${response.status}).`);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (!bytes.length) throw new Error("Telegram прислал пустой файл.");
+  if (bytes.length > 14 * 1024 * 1024) throw new Error("Файл слишком большой для бесплатного анализа. Отправь голосовое или видео размером до 14 МБ.");
+  return bytes;
+}
+
+async function generateMediaReply(env, history, userText, media, bytes) {
+  if (!env.GEMINI_API_KEY) {
+    throw new Error("Для голосовых и видео нужен GEMINI_API_KEY. Бесплатный маршрут OpenRouter принимает текст и фото, но не голосовые и видео.");
+  }
+  const model = env.GEMINI_MEDIA_MODEL || "gemini-3.8-flash";
+  const contents = history.slice(-8).map((item) => ({
+    role: item.role === "assistant" ? "model" : "user",
+    parts: [{ text: String(item.content || "") }],
+  }));
+  contents.push({
+    role: "user",
+    parts: [
+      { text: userText },
+      { inline_data: { mime_type: media.mimeType, data: bytesToBase64(bytes) } },
+    ],
+  });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 55_000);
+  try {
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: "POST",
+      signal: controller.signal,
+      headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        contents,
+        generation_config: { temperature: 0.65, max_output_tokens: 700 },
+      }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const details = data.error?.message || `HTTP ${response.status}`;
+      if (response.status === 429 || response.status >= 500) {
+        const delay = response.status === 429 ? retryDelayMs(response, "gemini", details) : 60_000;
+        await env.HISTORY.put("provider:cooldown:gemini", JSON.stringify({ until: Date.now() + delay, status: response.status }), { expirationTtl: Math.ceil(delay / 1000) + 60 });
+      }
+      throw new Error(`Gemini не обработал ${media.label}: ${String(details).slice(0, 320)}`);
+    }
+    const answer = (data.candidates?.[0]?.content?.parts || []).map((part) => part.text || "").join("\n").trim();
+    if (!answer) throw new Error(`Gemini не вернул текстовый ответ на ${media.label}.`);
+    return { answer: answer.slice(0, 15000), provider: "Gemini", model };
+  } catch (error) {
+    if (error?.name === "AbortError") throw new Error("Анализ занял слишком много времени. Попробуй отправить файл покороче.");
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 async function answer(env, update, appBaseUrl) {
   const msg = update.message;
-  if (!msg?.text || !msg.from) return;
+  if (!msg?.from) return;
+  const media = incomingMedia(msg);
+  const text = String(msg.text || msg.caption || "").trim();
+  if (!text && !media) return;
   const chatId = msg.chat.id;
   const userId = msg.from.id;
-  const text = msg.text.trim();
   const key = `history:${chatId}:${userId}`;
 
   if (text.startsWith("/start")) {
@@ -222,7 +306,7 @@ async function answer(env, update, appBaseUrl) {
     return;
   }
   if (text.startsWith("/help")) {
-    await sendText(env, chatId, "Команды: /start, /help, /app, /clear, /route <текст>. Если провайдер ограничит бесплатную квоту, автоматически попробую следующий, сохранив ту же историю.", msg.message_id);
+    await sendText(env, chatId, "Команды: /start, /help, /app, /clear, /route <текст>. Можно прислать текст, фото, голосовое, аудио или видео; для медиа анализ работает через Gemini.", msg.message_id);
     return;
   }
   if (text.startsWith("/clear")) {
@@ -246,7 +330,12 @@ async function answer(env, update, appBaseUrl) {
     if (!mentioned && !repliedToBot && !text.startsWith("/ask ")) return;
   }
 
-  const userText = text.replace(/^\/ask(?:@\w+)?\s*/i, "").slice(0, 6000);
+  let userText = text.replace(/^\/ask(?:@\w+)?\s*/i, "").slice(0, 6000);
+  if (!userText && media?.label === "голосовое сообщение") userText = "Прослушай голосовое. Если там вопрос или просьба — ответь на неё. Если это просто речь — кратко перескажи смысл и напиши распознанный текст.";
+  else if (!userText && media?.label === "видеосообщение") userText = "Посмотри видеосообщение, опиши что происходит и ответь на вопрос, если он есть в аудио.";
+  else if (!userText && media?.label === "видео") userText = "Проанализируй видео и его звук, кратко опиши содержание и основные события.";
+  else if (!userText && media?.label === "аудио") userText = "Прослушай аудио, кратко передай его смысл и ответь на вопрос или просьбу, если они там есть.";
+  else if (!userText && media?.label === "фото") userText = "Опиши это фото и ответь на вопрос по нему.";
   const route = classify(userText);
   const history = (await env.HISTORY.get(key, "json")) || [];
   const messages = [
@@ -256,8 +345,12 @@ async function answer(env, update, appBaseUrl) {
   ];
   await telegram(env, "sendChatAction", { chat_id: chatId, action: "typing" });
   try {
-    const result = await generateReply(env, messages, route);
-    const nextHistory = [...history.slice(-8), { role: "user", content: userText }, { role: "assistant", content: result.answer, provider: result.provider }].slice(-10);
+    const mediaBytes = media ? await downloadTelegramMedia(env, media) : null;
+    const result = media
+      ? await generateMediaReply(env, history, userText, media, mediaBytes)
+      : await generateReply(env, messages, route);
+    const savedUserText = media ? `${userText}\n[${media.label} обработано]` : userText;
+    const nextHistory = [...history.slice(-8), { role: "user", content: savedUserText }, { role: "assistant", content: result.answer, provider: result.provider }].slice(-10);
     await env.HISTORY.put(key, JSON.stringify(nextHistory), { expirationTtl: 259200 });
     await sendText(env, chatId, result.answer, msg.message_id);
   } catch (error) {
