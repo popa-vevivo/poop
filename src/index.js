@@ -134,7 +134,8 @@ async function generateReply(env, messages, route, hasImage = false) {
       }
       const detail = (await response.text()).replace(/\s+/g, " ").trim().slice(0, 220);
       clearTimeout(providerTimeout);
-      failures.push(`${provider.label}: HTTP ${response.status}${detail ? ` — ${detail}` : ""}`);
+      console.error("Provider request failed:", provider.id, response.status, detail);
+      failures.push(`${provider.label}: временно недоступен`);
       if ([401, 403, 429, 502, 503, 504].includes(response.status)) {
         const delay = response.status === 401 || response.status === 403
           ? 24 * 60 * 60 * 1000
@@ -147,11 +148,12 @@ async function generateReply(env, messages, route, hasImage = false) {
       }
     } catch (error) {
       clearTimeout(providerTimeout);
-      failures.push(`${provider.label}: ${error?.name === "AbortError" ? "превышено время ожидания" : error instanceof Error ? error.message.slice(0, 180) : "ошибка сети"}`);
+      console.error("Provider request failed:", provider.id, error instanceof Error ? error.message : "network error");
+      failures.push(`${provider.label}: временно недоступен`);
       await env.HISTORY.put(`provider:cooldown:${provider.id}`, JSON.stringify({ until: Date.now() + 60_000, status: error?.name === "AbortError" ? "timeout" : "network" }), { expirationTtl: 120 });
     }
   }
-  throw new Error(`Не удалось получить ответ у подключённых бесплатных ИИ: ${failures.join("; ")}. История диалога сохранена.`);
+  throw new Error("Сейчас не удалось получить ответ от ИИ. Попробуй ещё раз чуть позже.");
 }
 
 async function telegram(env, method, payload) {
@@ -328,14 +330,17 @@ async function generateMediaReply(env, history, userText, media, bytes) {
         const delay = response.status === 429 ? retryDelayMs(response, "gemini", details) : 60_000;
         await env.HISTORY.put("provider:cooldown:gemini", JSON.stringify({ until: Date.now() + delay, status: response.status }), { expirationTtl: Math.ceil(delay / 1000) + 60 });
       }
-      throw new Error(`Gemini не обработал ${media.label}: ${String(details).slice(0, 320)}`);
+      console.error("Gemini media request failed:", media.label, response.status, details);
+      throw new Error(`Не получилось обработать ${media.label} сейчас. Попробуй отправить ещё раз чуть позже.`);
     }
     const answer = (data.candidates?.[0]?.content?.parts || []).map((part) => part.text || "").join("\n").trim();
-    if (!answer) throw new Error(`Gemini не вернул текстовый ответ на ${media.label}.`);
+    if (!answer) throw new Error(`Не получилось обработать ${media.label} сейчас. Попробуй отправить ещё раз чуть позже.`);
     return { answer: answer.slice(0, 15000), provider: "Gemini", model };
   } catch (error) {
     if (error?.name === "AbortError") throw new Error("Анализ занял слишком много времени. Попробуй отправить файл покороче.");
-    throw error;
+    if (error instanceof Error && error.message.startsWith("Не получилось обработать ")) throw error;
+    console.error("Gemini media processing failed:", media.label, error instanceof Error ? error.message : "unknown error");
+    throw new Error(`Не получилось обработать ${media.label} сейчас. Попробуй отправить ещё раз чуть позже.`);
   } finally {
     clearTimeout(timeout);
   }
