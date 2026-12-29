@@ -13,7 +13,7 @@ const SYSTEM_PROMPT =
 function avoidRepeatedReply(messages, answer) {
   const previous = [...messages].reverse().find((message) => message.role === "assistant")?.content;
   if (typeof previous !== "string") return answer;
-  const normalize = (value) => String(value).toLowerCase().replace(/[^\\p{L}\\p{N}\\s]/gu, "").replace(/\\s+/g, " ").trim();
+  const normalize = (value) => String(value).toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, "").replace(/\s+/g, " ").trim();
   const current = normalize(answer);
   if (current.length >= 24 && current === normalize(previous)) {
     return "Я повторился и застрял на одной фразе. Понял тебя — дальше отвечу по сути.";
