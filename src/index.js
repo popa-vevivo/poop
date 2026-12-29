@@ -172,13 +172,29 @@ async function answer(env, update, appBaseUrl) {
   const key = `history:${chatId}:${userId}`;
 
   if (text.startsWith("/start")) {
-    await sendText(env, chatId, "Ну привет. Пиши вопрос — сам выберу ИИ, а если у него закончится лимит, попробую следующего. /app откроет чат-приложение.", msg.message_id);
+    try {
+      await telegram(env, "setChatMenuButton", {
+        chat_id: chatId,
+        menu_button: { type: "web_app", text: "Открыть приложение", web_app: { url: `${appBaseUrl}/app` } },
+      });
+    } catch (error) {
+      console.error("Could not set Mini App menu button:", error instanceof Error ? error.message : "unknown error");
+    }
+    await sendText(env, chatId, "Ну привет. Пиши вопрос — сам выберу ИИ, а если у него закончится лимит, попробую следующего. Кнопка «Открыть приложение» теперь рядом с полем ввода.", msg.message_id);
     return;
   }
   if (text.startsWith("/app")) {
+    try {
+      await telegram(env, "setChatMenuButton", {
+        chat_id: chatId,
+        menu_button: { type: "web_app", text: "Открыть приложение", web_app: { url: `${appBaseUrl}/app` } },
+      });
+    } catch (error) {
+      console.error("Could not set Mini App menu button:", error instanceof Error ? error.message : "unknown error");
+    }
     await telegram(env, "sendMessage", {
       chat_id: chatId,
-      text: "Открывай чат-приложение. История тут общая с перепиской в боте.",
+      text: "Открывай чат-приложение кнопкой рядом с полем ввода или отсюда:",
       reply_to_message_id: msg.message_id,
       reply_markup: { inline_keyboard: [[{ text: "✦ Открыть Vevivo AI", web_app: { url: `${appBaseUrl}/app` } }]] },
     });
