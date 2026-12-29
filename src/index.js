@@ -192,7 +192,16 @@ async function answer(env, update, appBaseUrl) {
     } catch (error) {
       console.error("Could not set Mini App menu button:", error instanceof Error ? error.message : "unknown error");
     }
-    await sendText(env, chatId, "Ну привет. Пиши вопрос — сам выберу ИИ, а если у него закончится лимит, попробую следующего. Кнопка «Открыть приложение» теперь рядом с полем ввода.", msg.message_id);
+    await telegram(env, "sendMessage", {
+      chat_id: chatId,
+      text: "Ну привет. Пиши вопрос — сам выберу ИИ, а если у него закончится лимит, попробую следующего. Кнопка для приложения уже внизу.",
+      reply_to_message_id: msg.message_id,
+      reply_markup: {
+        keyboard: [[{ text: "✦ Открыть приложение", web_app: { url: `${appBaseUrl}/app` } }]],
+        resize_keyboard: true,
+        is_persistent: true,
+      },
+    });
     return;
   }
   if (text.startsWith("/app")) {
