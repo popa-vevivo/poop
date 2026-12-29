@@ -129,7 +129,7 @@ async function answer(env, update) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/") {
       return new Response("Vevivo router bot is running.", { headers: { "content-type": "text/plain; charset=utf-8" } });
@@ -143,10 +143,14 @@ export default {
     }
     try {
       const update = await request.json();
-      await answer(env, update);
+      ctx.waitUntil(
+        answer(env, update).catch((error) => {
+          console.error("Update failed:", error instanceof Error ? error.message : "unknown error");
+        }),
+      );
       return new Response("ok");
     } catch (error) {
-      console.error("Update failed:", error instanceof Error ? error.message : "unknown error");
+      console.error("Invalid update:", error instanceof Error ? error.message : "unknown error");
       return new Response("ok");
     }
   },
