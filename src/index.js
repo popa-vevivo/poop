@@ -473,6 +473,23 @@ async function answer(env, update, appBaseUrl) {
     await sendText(env, chatId, isVideoNote ? `Кружок получил, но не смог разобрать: ${detail}` : detail, msg.message_id);
   }
 }
+function appHistoryKey(userId, conversationId) {
+  return conversationId === "main" ? `history:${userId}:${userId}` : `history:${userId}:app:${conversationId}`;
+}
+
+async function getAppChats(env, userId) {
+  const key = `app-chats:${userId}`;
+  let chats = await env.HISTORY.get(key, "json");
+  if (!Array.isArray(chats) || !chats.length) {
+    const history = (await env.HISTORY.get(`history:${userId}:${userId}`, "json")) || [];
+    const firstUserMessage = history.find((item) => item.role === "user")?.content;
+    const title = firstUserMessage ? String(firstUserMessage).replace(/\s+/g, " ").slice(0, 48) : "Общий чат с ботом";
+    chats = [{ id: "main", title, createdAt: Date.now(), updatedAt: Date.now() }];
+    await env.HISTORY.put(key, JSON.stringify(chats), { expirationTtl: 31_536_000 });
+  }
+  return chats;
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -482,17 +499,41 @@ export default {
     if (request.method === "GET" && url.pathname === "/app") {
       return env.ASSETS.fetch(new Request(new URL("/index.html", request.url)));
     }
+    if (request.method === "GET" && url.pathname === "/api/chats") {
+      const user = await signedTelegramUser(request, env);
+      if (!user) return Response.json({ error: "Открой приложение из Telegram." }, { status: 401 });
+      const chats = await getAppChats(env, user.id);
+      return Response.json({ chats });
+    }
+    if (request.method === "POST" && url.pathname === "/api/chats") {
+      const user = await signedTelegramUser(request, env);
+      if (!user) return Response.json({ error: "Не удалось подтвердить Telegram." }, { status: 401 });
+      const chats = await getAppChats(env, user.id);
+      const now = Date.now();
+      const chat = { id: crypto.randomUUID().replace(/-/g, ""), title: "Новый чат", createdAt: now, updatedAt: now };
+      const nextChats = [chat, ...chats].slice(0, 100);
+      await env.HISTORY.put(`app-chats:${user.id}`, JSON.stringify(nextChats), { expirationTtl: 31_536_000 });
+      await env.HISTORY.put(appHistoryKey(user.id, chat.id), "[]", { expirationTtl: 31_536_000 });
+      return Response.json({ chat, chats: nextChats });
+    }
     if (request.method === "GET" && url.pathname === "/api/history") {
       const user = await signedTelegramUser(request, env);
       if (!user) return Response.json({ error: "Открой приложение из Telegram." }, { status: 401 });
-      const key = `history:${user.id}:${user.id}`;
-      const history = (await env.HISTORY.get(key, "json")) || [];
+      const conversationId = url.searchParams.get("conversation_id") || "main";
+      const chats = await getAppChats(env, user.id);
+      if (!chats.some((chat) => chat.id === conversationId)) return Response.json({ error: "Этот чат не найден." }, { status: 404 });
+      const history = (await env.HISTORY.get(appHistoryKey(user.id, conversationId), "json")) || [];
       return Response.json({ history: history.slice(-20) });
     }
     if (request.method === "POST" && url.pathname === "/api/clear") {
       const user = await signedTelegramUser(request, env);
       if (!user) return Response.json({ error: "Не удалось подтвердить Telegram." }, { status: 401 });
-      await env.HISTORY.delete(`history:${user.id}:${user.id}`);
+      let body = {};
+      try { body = await request.json(); } catch {}
+      const conversationId = String(body?.conversation_id || "main");
+      const chats = await getAppChats(env, user.id);
+      if (!chats.some((chat) => chat.id === conversationId)) return Response.json({ error: "Этот чат не найден." }, { status: 404 });
+      await env.HISTORY.put(appHistoryKey(user.id, conversationId), "[]", { expirationTtl: 31_536_000 });
       return Response.json({ ok: true });
     }
     if (request.method === "POST" && url.pathname === "/api/chat") {
@@ -507,7 +548,11 @@ export default {
       }
       if (!userText && image) userText = "Опиши это изображение.";
       if (!userText) return Response.json({ error: "Напиши сообщение или прикрепи фото." }, { status: 400 });
-      const key = `history:${user.id}:${user.id}`;
+      const conversationId = String(body?.conversation_id || "main");
+      const chats = await getAppChats(env, user.id);
+      const chatIndex = chats.findIndex((chat) => chat.id === conversationId);
+      if (chatIndex < 0) return Response.json({ error: "Этот чат не найден. Создай новый чат и повтори сообщение." }, { status: 404 });
+      const key = appHistoryKey(user.id, conversationId);
       const history = (await env.HISTORY.get(key, "json")) || [];
       const route = classify(userText);
       const userContent = image
@@ -521,8 +566,17 @@ export default {
         ], route, Boolean(image));
         const savedUserText = image ? `${userText}\n[Пользователь прикрепил фото]` : userText;
         const nextHistory = [...history.slice(-8), { role: "user", content: savedUserText }, { role: "assistant", content: result.answer, provider: result.provider }].slice(-10);
-        await env.HISTORY.put(key, JSON.stringify(nextHistory), { expirationTtl: 259200 });
-        return Response.json({ answer: result.answer, provider: result.provider, model: result.model, route: route.reason });
+        await env.HISTORY.put(key, JSON.stringify(nextHistory), { expirationTtl: 31_536_000 });
+        const existing = chats[chatIndex];
+        const title = existing.title === "Новый чат"
+          ? (userText.replace(/\s+/g, " ").slice(0, 48) || "Новый чат")
+          : existing.title;
+        const chat = { ...existing, title, updatedAt: Date.now() };
+        const nextChats = chats.slice();
+        nextChats[chatIndex] = chat;
+        nextChats.sort((a, b) => b.updatedAt - a.updatedAt);
+        await env.HISTORY.put(`app-chats:${user.id}`, JSON.stringify(nextChats), { expirationTtl: 31_536_000 });
+        return Response.json({ answer: result.answer, provider: result.provider, model: result.model, route: route.reason, chat });
       } catch (error) {
         return Response.json({ error: error instanceof Error ? error.message : "Все ИИ сейчас недоступны. История сохранена." }, { status: 503 });
       }
