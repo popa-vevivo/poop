@@ -230,6 +230,31 @@ function isBotAdmin(env, userId) {
   return allowed.includes(String(userId));
 }
 
+async function recordBotUser(env, user, countMessage = false) {
+  if (!env.DB || !user?.id) return;
+  const now = Date.now();
+  try {
+    await env.DB.prepare(
+      "INSERT INTO bot_users (user_id, username, first_name, last_name, first_seen, last_seen, message_count) " +
+      "VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6) " +
+      "ON CONFLICT(user_id) DO UPDATE SET " +
+      "username = COALESCE(NULLIF(excluded.username, ''), bot_users.username), " +
+      "first_name = COALESCE(NULLIF(excluded.first_name, ''), bot_users.first_name), " +
+      "last_name = COALESCE(NULLIF(excluded.last_name, ''), bot_users.last_name), " +
+      "last_seen = excluded.last_seen, message_count = bot_users.message_count + excluded.message_count",
+    ).bind(
+      String(user.id),
+      String(user.username || ""),
+      String(user.first_name || ""),
+      String(user.last_name || ""),
+      now,
+      countMessage ? 1 : 0,
+    ).run();
+  } catch (error) {
+    console.error("Could not record bot user:", error instanceof Error ? error.message : "unknown error");
+  }
+}
+
 function legacyChatTtl(key) {
   const parts = key.split(":");
   if (key.startsWith("app-chats:") || key.includes(":app:") || (parts[0] === "history" && parts.length === 3 && parts[1] === parts[2])) {
@@ -455,6 +480,7 @@ async function answer(env, update, appBaseUrl) {
   const chatId = msg.chat.id;
   const userId = msg.from.id;
   const key = `history:${chatId}:${userId}`;
+  await recordBotUser(env, msg.from, true);
 
   if (/^\/id(?:@\w+)?(?:\s|$)/i.test(text)) {
     if (msg.chat.type !== "private") {
@@ -633,6 +659,35 @@ export default {
       const user = await signedTelegramUser(request, env);
       if (!user) return Response.json({ error: "Открой приложение из Telegram." }, { status: 401 });
       if (!isBotAdmin(env, user.id)) return Response.json({ error: "Нет доступа к админ-панели." }, { status: 403 });
+      if (request.method === "GET" && url.pathname === "/api/admin/users") {
+        if (!env.DB) return Response.json({ error: "База пользователей сейчас недоступна." }, { status: 503 });
+        const query = String(url.searchParams.get("q") || "").trim().slice(0, 80);
+        const limit = Math.min(50, Math.max(1, Number(url.searchParams.get("limit")) || 25));
+        const offset = Math.max(0, Number(url.searchParams.get("offset")) || 0);
+        const pattern = `%${query}%`;
+        const where = query ? "WHERE user_id LIKE ?1 OR username LIKE ?1 OR first_name LIKE ?1 OR last_name LIKE ?1" : "";
+        const countQuery = query
+          ? env.DB.prepare(`SELECT COUNT(*) AS total FROM bot_users ${where}`).bind(pattern)
+          : env.DB.prepare("SELECT COUNT(*) AS total FROM bot_users");
+        const statsQuery = env.DB.prepare(
+          "SELECT COUNT(*) AS total, " +
+          "SUM(CASE WHEN last_seen >= ?1 THEN 1 ELSE 0 END) AS active24h, " +
+          "SUM(CASE WHEN last_seen >= ?2 THEN 1 ELSE 0 END) AS active7d " +
+          "FROM bot_users",
+        ).bind(Date.now() - 86_400_000, Date.now() - 7 * 86_400_000);
+        const usersQuery = query
+          ? env.DB.prepare(`SELECT user_id AS id, username, first_name, last_name, first_seen, last_seen, message_count FROM bot_users ${where} ORDER BY last_seen DESC LIMIT ?2 OFFSET ?3`).bind(pattern, limit, offset)
+          : env.DB.prepare("SELECT user_id AS id, username, first_name, last_name, first_seen, last_seen, message_count FROM bot_users ORDER BY last_seen DESC LIMIT ?1 OFFSET ?2").bind(limit, offset);
+        const [count, stats, rows] = await Promise.all([countQuery.first(), statsQuery.first(), usersQuery.all()]);
+        return Response.json({
+          total: Number(count?.total || 0),
+          active24h: Number(stats?.active24h || 0),
+          active7d: Number(stats?.active7d || 0),
+          users: rows.results || [],
+          limit,
+          offset,
+        });
+      }
       if (request.method === "GET" && url.pathname === "/api/admin/status") {
         const active = await env.HISTORY.get("provider:active");
         const providers = await Promise.all(PROVIDER_ORDER.map(async (id) => {
@@ -666,6 +721,7 @@ export default {
     if (request.method === "GET" && url.pathname === "/api/chats") {
       const user = await signedTelegramUser(request, env);
       if (!user) return Response.json({ error: "Открой приложение из Telegram." }, { status: 401 });
+      await recordBotUser(env, user);
       const chats = await getAppChats(env, user.id);
       return Response.json({ chats });
     }
@@ -705,6 +761,7 @@ export default {
       if (!user) return Response.json({ error: "Не удалось подтвердить Telegram." }, { status: 401 });
       let body;
       try { body = await request.json(); } catch { return Response.json({ error: "Некорректный запрос." }, { status: 400 }); }
+      await recordBotUser(env, user, true);
       let userText = String(body?.text || "").trim().slice(0, 6000);
       const image = body?.image || null;
       if (image && (!["image/jpeg", "image/png", "image/webp"].includes(image.mime) || typeof image.data !== "string" || image.data.length > 5_600_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(image.data))) {
