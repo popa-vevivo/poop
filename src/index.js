@@ -694,7 +694,7 @@ export default {
           : existing.title;
         const now = Date.now();
         const refreshChatIndex = isFirstMessage || now - Number(existing.updatedAt || 0) >= 60_000;
-        const chat = { ...existing, title, updatedAt: refreshChatIndex ? now : existing.updatedAt };
+        const chat = { ...existing, title, updatedAt: now };
         if (refreshChatIndex) {
           const nextChats = chats.slice();
           nextChats[chatIndex] = chat;
