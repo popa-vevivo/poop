@@ -818,6 +818,7 @@ export default {
         try { body = await request.json(); } catch {}
         const name = stickerSetName(body?.pack || body?.name);
         if (!name) return Response.json({ error: "Вставь ссылку t.me/addstickers/… или короткое имя набора." }, { status: 400 });
+        const category = ["general", "funny", "greeting", "thanks", "surprise"].includes(String(body?.category)) ? String(body.category) : "general";
         const response = await telegram(env, "getStickerSet", { name });
         if (!response?.ok || !response.result?.stickers?.length) return Response.json({ error: "Telegram не нашёл стикер-пак. Проверь ссылку и убедись, что это обычный набор стикеров." }, { status: 400 });
         const library = await getAdminMediaLibrary(env);
@@ -827,7 +828,7 @@ export default {
           fileId: sticker.file_id,
           emoji: sticker.emoji || "",
           setName: response.result.name,
-          category: "general",
+          category,
         })).filter((item) => !known.has(item.id));
         const stickers = [...library.stickers, ...additions].slice(-300);
         await env.HISTORY.put("admin:media-library", JSON.stringify({ stickers, gifs: library.gifs }));
@@ -841,7 +842,8 @@ export default {
           return Response.json({ error: "Укажи HTTPS-ссылку на GIF или Telegram file_id длиной не меньше 20 символов." }, { status: 400 });
         }
         const library = await getAdminMediaLibrary(env);
-        const gifs = [...library.gifs, { id: crypto.randomUUID(), source, caption: String(body?.caption || "").trim().slice(0, 180), category: String(body?.category || "general").slice(0, 20) }].slice(-60);
+        const category = ["general", "funny", "greeting", "thanks", "surprise"].includes(String(body?.category)) ? String(body.category) : "general";
+        const gifs = [...library.gifs, { id: crypto.randomUUID(), source, caption: String(body?.caption || "").trim().slice(0, 180), category }].slice(-60);
         await env.HISTORY.put("admin:media-library", JSON.stringify({ stickers: library.stickers, gifs }));
         return Response.json({ ok: true, total: gifs.length });
       }
