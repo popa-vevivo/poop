@@ -7,6 +7,7 @@ A sarcastic Telegram AI assistant with a chat-style Mini App. The Cloudflare Wor
 - Short-context conversations with an irreverent Russian-speaking assistant.
 - Complexity-based model selection and provider fallback for text requests.
 - A Telegram Mini App with separate saved chats and photo input.
+- A numeric-ID-protected admin panel for provider status, active provider selection, and cooldown reset.
 - Telegram support for photos, PDFs, Word and PowerPoint text, TXT, Markdown, CSV, voice messages, audio, videos, and video notes through compatible provider routes.
 - Cloudflare Workers webhook deployment with Workers KV chat history.
 - The bot does not generate images.
