@@ -32,7 +32,7 @@ function classify(text) {
   return { tier: "fast", reason: "обычный запрос" };
 }
 
-const PROVIDER_ORDER = ["groq", "gemini", "openrouter"];
+const PROVIDER_ORDER = ["groq", "gemini", "openrouter", "workers-ai", "nvidia"];
 
 function getProvider(env, id, route) {
   if (id === "groq" && env.GROQ_API_KEY) return {
@@ -49,6 +49,14 @@ function getProvider(env, id, route) {
     id, label: "OpenRouter Free", key: env.OPENROUTER_API_KEY,
     url: "https://openrouter.ai/api/v1/chat/completions",
     model: "openrouter/free",
+  };
+  if (id === "workers-ai" && env.AI?.run) return {
+    id, label: "Cloudflare Workers AI", model: route.tier === "strong" ? "@cf/google/gemma-4-26b-a4b-it" : "@cf/zai-org/glm-4.7-flash",
+  };
+  if (id === "nvidia" && env.NVIDIA_API_KEY) return {
+    id, label: "NVIDIA NIM Free", key: env.NVIDIA_API_KEY,
+    url: "https://integrate.api.nvidia.com/v1/chat/completions",
+    model: env.NVIDIA_MODEL || "nvidia/nemotron-3.5-bolt-e4b",
   };
   return null;
 }
@@ -99,7 +107,8 @@ async function signedTelegramUser(request, env) {
 }
 
 async function generateReply(env, messages, route, hasImage = false) {
-  const configured = PROVIDER_ORDER.map((id) => getProvider(env, id, route)).filter((p) => p && (!hasImage || p.id !== "groq"));
+  const configured = PROVIDER_ORDER.map((id) => getProvider(env, id, route))
+    .filter((p) => p && (!hasImage || !["groq", "workers-ai", "nvidia"].includes(p.id)));
   if (!configured.length) throw new Error(hasImage ? "Для разбора фото нужен ключ Gemini или OpenRouter. Подключённый Groq умеет только текст." : "Подключи хотя бы один бесплатный API-ключ в Cloudflare Secrets.");
   const states = await Promise.all(configured.map(async (p) => [p.id, await env.HISTORY.get(`provider:cooldown:${p.id}`, "json")]));
   const cooldowns = new Map(states);
@@ -116,6 +125,19 @@ async function generateReply(env, messages, route, hasImage = false) {
     try {
       const controller = new AbortController();
       providerTimeout = setTimeout(() => controller.abort(), 25_000);
+      if (provider.id === "workers-ai") {
+        const data = await env.AI.run(provider.model, {
+          messages: messages.map(({ role, content }) => ({ role, content })),
+          temperature: 0.75,
+          max_tokens: route.tier === "strong" ? 500 : 300,
+        });
+        clearTimeout(providerTimeout);
+        const rawAnswer = data?.response || data?.choices?.[0]?.message?.content || "";
+        const answer = typeof rawAnswer === "string" ? rawAnswer.trim() : "";
+        if (!answer) throw new Error("Workers AI вернул пустой ответ.");
+        await env.HISTORY.put("provider:active", provider.id, { expirationTtl: 30 * 24 * 60 * 60 });
+        return { answer: avoidRepeatedReply(messages, answer).slice(0, 15000), provider: provider.label, model: provider.model };
+      }
       const response = await fetch(provider.url, {
         method: "POST",
         signal: controller.signal,
@@ -555,7 +577,7 @@ export default {
       if (!isBotAdmin(env, user.id)) return Response.json({ error: "Нет доступа к админ-панели." }, { status: 403 });
       if (request.method === "GET" && url.pathname === "/api/admin/status") {
         const active = await env.HISTORY.get("provider:active");
-        const providers = await Promise.all(["groq", "gemini", "openrouter"].map(async (id) => {
+        const providers = await Promise.all(PROVIDER_ORDER.map(async (id) => {
           const provider = getProvider(env, id, { tier: "fast" });
           const cooldown = await env.HISTORY.get(`provider:cooldown:${id}`, "json");
           return {
@@ -578,7 +600,7 @@ export default {
         return Response.json({ ok: true, active: provider.id });
       }
       if (request.method === "POST" && url.pathname === "/api/admin/reset-cooldowns") {
-        await Promise.all(["groq", "gemini", "openrouter"].map((id) => env.HISTORY.delete(`provider:cooldown:${id}`)));
+        await Promise.all(PROVIDER_ORDER.map((id) => env.HISTORY.delete(`provider:cooldown:${id}`)));
         return Response.json({ ok: true });
       }
       return Response.json({ error: "Неизвестная команда админ-панели." }, { status: 404 });
