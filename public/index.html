@@ -240,8 +240,8 @@
     userStats.textContent="Загружаю сводку…";
     const params=new URLSearchParams({offset:String(adminUserOffset),limit:String(adminUserLimit),q:userSearch.value.trim()});
     const response=await api("/api/admin/users?"+params.toString());
-    if(!response.ok)throw new Error("Не удалось загрузить пользователей.");
-    const data=await response.json();
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data.error||"Не удалось загрузить пользователей.");
     adminUserTotal=Number(data.total||0);
     userStats.textContent="Всего: "+adminUserTotal+" · активны за сутки: "+Number(data.active24h||0)+" · за 7 дней: "+Number(data.active7d||0);
     if(!data.users?.length){
@@ -264,7 +264,10 @@
   }
   async function openAdminPanel(){
     adminPanel.hidden=false;
-    try{await Promise.all([refreshAdminStatus(),refreshAdminUsers(0)]);}catch{adminSummary.textContent="Нет доступа или не удалось загрузить панель.";adminSummary.classList.add("admin-error");}
+    adminSummary.classList.remove("admin-error");
+    userStats.classList.remove("admin-error");
+    try{await refreshAdminStatus();}catch{adminSummary.textContent="Не удалось загрузить состояние ИИ.";adminSummary.classList.add("admin-error");}
+    try{await refreshAdminUsers(0);}catch(error){userStats.textContent=error?.message||"Не удалось загрузить список пользователей.";userStats.classList.add("admin-error");}
   }
   async function setupAdmin(){
     if(!initData)return;
@@ -341,9 +344,9 @@
   document.getElementById("openSidebar").addEventListener("click",()=>{sidebar.classList.add("open");backdrop.classList.add("show");});
   document.getElementById("closeSidebar").addEventListener("click",closeMenu);
   backdrop.addEventListener("click",closeMenu);
-  document.getElementById("userSearchForm").addEventListener("submit",async event=>{event.preventDefault();try{await refreshAdminUsers(0);}catch{userStats.textContent="Не удалось загрузить пользователей."; }});
-  usersPrev.addEventListener("click",()=>refreshAdminUsers(Math.max(0,adminUserOffset-adminUserLimit)).catch(()=>{userStats.textContent="Не удалось загрузить пользователей."; }));
-  usersNext.addEventListener("click",()=>refreshAdminUsers(adminUserOffset+adminUserLimit).catch(()=>{userStats.textContent="Не удалось загрузить пользователей."; }));
+  document.getElementById("userSearchForm").addEventListener("submit",async event=>{event.preventDefault();userStats.classList.remove("admin-error");try{await refreshAdminUsers(0);}catch(error){userStats.textContent=error?.message||"Не удалось загрузить пользователей.";userStats.classList.add("admin-error");}});
+  usersPrev.addEventListener("click",()=>refreshAdminUsers(Math.max(0,adminUserOffset-adminUserLimit)).catch(error=>{userStats.textContent=error?.message||"Не удалось загрузить пользователей.";userStats.classList.add("admin-error");}));
+  usersNext.addEventListener("click",()=>refreshAdminUsers(adminUserOffset+adminUserLimit).catch(error=>{userStats.textContent=error?.message||"Не удалось загрузить пользователей.";userStats.classList.add("admin-error");}));
   adminButton.addEventListener("click",openAdminPanel);
   document.getElementById("adminClose").addEventListener("click",()=>{adminPanel.hidden=true;});
   adminPanel.addEventListener("click",event=>{if(event.target===adminPanel)adminPanel.hidden=true;});
