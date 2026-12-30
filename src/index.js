@@ -367,6 +367,14 @@ async function answer(env, update, appBaseUrl) {
   const userId = msg.from.id;
   const key = `history:${chatId}:${userId}`;
 
+  if (/^\/id(?:@\w+)?(?:\s|$)/i.test(text)) {
+    if (msg.chat.type !== "private") {
+      await sendText(env, chatId, "Для безопасности отправь /id мне в личном чате.", msg.message_id);
+    } else {
+      await sendText(env, chatId, `Твой Telegram ID: ${userId}`, msg.message_id);
+    }
+    return;
+  }
   if (text.startsWith("/start")) {
     try {
       await telegram(env, "setChatMenuButton", {
@@ -406,7 +414,7 @@ async function answer(env, update, appBaseUrl) {
     return;
   }
   if (text.startsWith("/help")) {
-    await sendText(env, chatId, "Команды: /start, /help, /app, /clear, /route <текст>. Можно прислать текст, фото, голосовое, аудио, видео, PDF, DOCX, PPTX, TXT, MD или CSV.", msg.message_id);
+    await sendText(env, chatId, "Команды: /start, /help, /app, /id, /clear, /route <текст>. Можно прислать текст, фото, голосовое, аудио, видео, PDF, DOCX, PPTX, TXT, MD или CSV.", msg.message_id);
     return;
   }
   if (text.startsWith("/clear")) {
