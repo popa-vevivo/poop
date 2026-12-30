@@ -5,7 +5,7 @@ A sarcastic Telegram AI assistant with a chat-style Mini App. The Cloudflare Wor
 ## Features
 
 - Short-context conversations with an irreverent Russian-speaking assistant.
-- Complexity-based model selection and automatic fallback across Groq, Gemini, OpenRouter Free, Cloudflare Workers AI, and optional NVIDIA NIM.
+- Complexity-based model selection and automatic fallback across Groq, Gemini, OpenRouter Free, and Cloudflare Workers AI.
 - Cloudflare Workers AI uses its daily free allocation on Workers Free; provider exhaustion causes fallback rather than a paid upgrade.
 - A Telegram Mini App with separate saved chats and photo input.
 - A numeric-ID-protected admin panel for provider status, active provider selection, and cooldown reset.
