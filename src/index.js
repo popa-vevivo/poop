@@ -230,6 +230,54 @@ function isBotAdmin(env, userId) {
   return allowed.includes(String(userId));
 }
 
+function legacyChatTtl(key) {
+  const parts = key.split(":");
+  if (key.startsWith("app-chats:") || key.includes(":app:") || (parts[0] === "history" && parts.length === 3 && parts[1] === parts[2])) {
+    return 31_536_000;
+  }
+  return 259_200;
+}
+
+async function chatStateGet(env, key, type = "text") {
+  if (!env.DB) return env.HISTORY.get(key, type);
+  const now = Math.floor(Date.now() / 1000);
+  const row = await env.DB.prepare("SELECT value, expires_at FROM chat_state WHERE key = ?1").bind(key).first();
+  if (row && (row.expires_at === null || Number(row.expires_at) > now)) {
+    return type === "json" ? JSON.parse(row.value) : row.value;
+  }
+  if (row) await env.DB.prepare("DELETE FROM chat_state WHERE key = ?1").bind(key).run();
+
+  const legacy = await env.HISTORY.get(key, type);
+  if (legacy === null || legacy === undefined) return legacy;
+  const serialized = type === "json" ? JSON.stringify(legacy) : String(legacy);
+  const expiresAt = now + legacyChatTtl(key);
+  await env.DB.prepare(
+    "INSERT OR IGNORE INTO chat_state (key, value, expires_at, updated_at) VALUES (?1, ?2, ?3, ?4)",
+  ).bind(key, serialized, expiresAt, now).run();
+  try {
+    await env.HISTORY.delete(key);
+  } catch (error) {
+    console.error("Could not remove migrated KV chat key:", error instanceof Error ? error.message : "unknown error");
+  }
+  return legacy;
+}
+
+async function chatStatePut(env, key, value, options = {}) {
+  if (!env.DB) return env.HISTORY.put(key, value, options);
+  const now = Math.floor(Date.now() / 1000);
+  const ttl = Number(options?.expirationTtl);
+  const expiresAt = Number.isFinite(ttl) && ttl > 0 ? now + Math.floor(ttl) : null;
+  await env.DB.prepare(
+    "INSERT INTO chat_state (key, value, expires_at, updated_at) VALUES (?1, ?2, ?3, ?4) " +
+    "ON CONFLICT(key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at, updated_at = excluded.updated_at",
+  ).bind(key, String(value), expiresAt, now).run();
+}
+
+async function chatStateDelete(env, key) {
+  if (env.DB) await env.DB.prepare("DELETE FROM chat_state WHERE key = ?1").bind(key).run();
+  await env.HISTORY.delete(key);
+}
+
 function incomingMedia(msg) {
   if (msg.voice) return { fileId: msg.voice.file_id, mimeType: msg.voice.mime_type || "audio/ogg", label: "голосовое сообщение" };
   if (msg.audio) return { fileId: msg.audio.file_id, mimeType: msg.audio.mime_type || "audio/mpeg", label: "аудио" };
@@ -472,7 +520,7 @@ async function answer(env, update, appBaseUrl) {
     return;
   }
   if (text.startsWith("/clear")) {
-    await env.HISTORY.delete(key);
+    await chatStateDelete(env, key);
     await sendText(env, chatId, "Память этого диалога очищена.", msg.message_id);
     return;
   }
@@ -506,7 +554,7 @@ async function answer(env, update, appBaseUrl) {
   else if (!userText && media?.label === "фото") userText = "Опиши это фото и ответь на вопрос по нему.";
   else if (!userText && ["pdf", "docx", "pptx", "text"].includes(media?.format)) userText = "Проанализируй документ, кратко опиши содержание и основные выводы.";
   const route = classify(userText);
-  const history = (await env.HISTORY.get(key, "json")) || [];
+  const history = (await chatStateGet(env, key, "json")) || [];
   const messages = [
     { role: "system", content: SYSTEM_PROMPT },
     ...history.slice(-8),
@@ -551,7 +599,7 @@ async function answer(env, update, appBaseUrl) {
       result = await generateReply(env, messages, route);
     }
     const nextHistory = [...history.slice(-8), { role: "user", content: savedUserText }, { role: "assistant", content: result.answer, provider: result.provider }].slice(-10);
-    await env.HISTORY.put(key, JSON.stringify(nextHistory), { expirationTtl: 259200 });
+    await chatStatePut(env, key, JSON.stringify(nextHistory), { expirationTtl: 259200 });
     await sendText(env, chatId, result.answer, msg.message_id);
   } catch (error) {
     const detail = error instanceof Error ? error.message : "Все ИИ сейчас недоступны. История сохранена.";
@@ -565,13 +613,13 @@ function appHistoryKey(userId, conversationId) {
 
 async function getAppChats(env, userId) {
   const key = `app-chats:${userId}`;
-  let chats = await env.HISTORY.get(key, "json");
+  let chats = await chatStateGet(env, key, "json");
   if (!Array.isArray(chats) || !chats.length) {
-    const history = (await env.HISTORY.get(`history:${userId}:${userId}`, "json")) || [];
+    const history = (await chatStateGet(env, `history:${userId}:${userId}`, "json")) || [];
     const firstUserMessage = history.find((item) => item.role === "user")?.content;
     const title = firstUserMessage ? String(firstUserMessage).replace(/\s+/g, " ").slice(0, 48) : "Общий чат с ботом";
     chats = [{ id: "main", title, createdAt: Date.now(), updatedAt: Date.now() }];
-    await env.HISTORY.put(key, JSON.stringify(chats), { expirationTtl: 31_536_000 });
+    await chatStatePut(env, key, JSON.stringify(chats), { expirationTtl: 31_536_000 });
   }
   return chats;
 }
@@ -632,8 +680,8 @@ export default {
       const now = Date.now();
       const chat = { id: crypto.randomUUID().replace(/-/g, ""), title: "Новый чат", createdAt: now, updatedAt: now };
       const nextChats = [chat, ...chats].slice(0, 100);
-      await env.HISTORY.put(`app-chats:${user.id}`, JSON.stringify(nextChats), { expirationTtl: 31_536_000 });
-      await env.HISTORY.put(appHistoryKey(user.id, chat.id), "[]", { expirationTtl: 31_536_000 });
+      await chatStatePut(env, `app-chats:${user.id}`, JSON.stringify(nextChats), { expirationTtl: 31_536_000 });
+      await chatStatePut(env, appHistoryKey(user.id, chat.id), "[]", { expirationTtl: 31_536_000 });
       return Response.json({ chat, chats: nextChats });
     }
     if (request.method === "GET" && url.pathname === "/api/history") {
@@ -642,7 +690,7 @@ export default {
       const conversationId = url.searchParams.get("conversation_id") || "main";
       const chats = await getAppChats(env, user.id);
       if (!chats.some((chat) => chat.id === conversationId)) return Response.json({ error: "Этот чат не найден." }, { status: 404 });
-      const history = (await env.HISTORY.get(appHistoryKey(user.id, conversationId), "json")) || [];
+      const history = (await chatStateGet(env, appHistoryKey(user.id, conversationId), "json")) || [];
       return Response.json({ history: history.slice(-20) });
     }
     if (request.method === "POST" && url.pathname === "/api/clear") {
@@ -653,7 +701,7 @@ export default {
       const conversationId = String(body?.conversation_id || "main");
       const chats = await getAppChats(env, user.id);
       if (!chats.some((chat) => chat.id === conversationId)) return Response.json({ error: "Этот чат не найден." }, { status: 404 });
-      await env.HISTORY.put(appHistoryKey(user.id, conversationId), "[]", { expirationTtl: 31_536_000 });
+      await chatStatePut(env, appHistoryKey(user.id, conversationId), "[]", { expirationTtl: 31_536_000 });
       return Response.json({ ok: true });
     }
     if (request.method === "POST" && url.pathname === "/api/chat") {
@@ -673,7 +721,7 @@ export default {
       const chatIndex = chats.findIndex((chat) => chat.id === conversationId);
       if (chatIndex < 0) return Response.json({ error: "Этот чат не найден. Создай новый чат и повтори сообщение." }, { status: 404 });
       const key = appHistoryKey(user.id, conversationId);
-      const history = (await env.HISTORY.get(key, "json")) || [];
+      const history = (await chatStateGet(env, key, "json")) || [];
       const route = classify(userText);
       const userContent = image
         ? [{ type: "text", text: userText }, { type: "image_url", image_url: { url: `data:${image.mime};base64,${image.data}` } }]
@@ -686,7 +734,7 @@ export default {
         ], route, Boolean(image));
         const savedUserText = image ? `${userText}\n[Пользователь прикрепил фото]` : userText;
         const nextHistory = [...history.slice(-8), { role: "user", content: savedUserText }, { role: "assistant", content: result.answer, provider: result.provider }].slice(-10);
-        await env.HISTORY.put(key, JSON.stringify(nextHistory), { expirationTtl: 31_536_000 });
+        await chatStatePut(env, key, JSON.stringify(nextHistory), { expirationTtl: 31_536_000 });
         const existing = chats[chatIndex];
         const isFirstMessage = existing.title === "Новый чат";
         const title = isFirstMessage
@@ -699,7 +747,7 @@ export default {
           const nextChats = chats.slice();
           nextChats[chatIndex] = chat;
           nextChats.sort((a, b) => b.updatedAt - a.updatedAt);
-          await env.HISTORY.put(`app-chats:${user.id}`, JSON.stringify(nextChats), { expirationTtl: 31_536_000 });
+          await chatStatePut(env, `app-chats:${user.id}`, JSON.stringify(nextChats), { expirationTtl: 31_536_000 });
         }
         return Response.json({ answer: result.answer, provider: result.provider, model: result.model, route: route.reason, chat });
       } catch (error) {
