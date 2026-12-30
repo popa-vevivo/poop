@@ -32,13 +32,7 @@ function classify(text) {
   return { tier: "fast", reason: "обычный запрос" };
 }
 
-const NVIDIA_MODELS = {
-  "nvidia-nemotron-bolt": { label: "NVIDIA Nemotron 3.5 Bolt E4B", model: "nvidia/nemotron-3.5-bolt-e4b" },
-  "nvidia-nemotron-lightning": { label: "NVIDIA Nemotron 3.5 Lightning 30B", model: "nvidia/nemotron-3.5-lightning-30b-a3b" },
-  "nvidia-nemotron-super": { label: "NVIDIA Nemotron 3.5 Super VL 120B", model: "nvidia/nemotron-3.5-super-vl-120b-a12b" },
-  "nvidia-nemotron-ultra": { label: "NVIDIA Nemotron 3 Ultra 550B", model: "nvidia/nemotron-3-ultra-550b-a55b" },
-};
-const PROVIDER_ORDER = ["groq", "gemini", "openrouter", "workers-ai", ...Object.keys(NVIDIA_MODELS)];
+const PROVIDER_ORDER = ["groq", "gemini", "openrouter", "workers-ai"];
 
 function getProvider(env, id, route) {
   if (id === "groq" && env.GROQ_API_KEY) return {
@@ -58,11 +52,6 @@ function getProvider(env, id, route) {
   };
   if (id === "workers-ai" && env.AI?.run) return {
     id, label: "Cloudflare Workers AI", model: route.tier === "strong" ? "@cf/google/gemma-4-26b-a4b-it" : "@cf/zai-org/glm-4.7-flash",
-  };
-  if (NVIDIA_MODELS[id] && env.NVIDIA_API_KEY) return {
-    id, label: NVIDIA_MODELS[id].label, key: env.NVIDIA_API_KEY,
-    url: "https://integrate.api.nvidia.com/v1/chat/completions",
-    model: NVIDIA_MODELS[id].model,
   };
   return null;
 }
@@ -114,7 +103,7 @@ async function signedTelegramUser(request, env) {
 
 async function generateReply(env, messages, route, hasImage = false) {
   const configured = PROVIDER_ORDER.map((id) => getProvider(env, id, route))
-    .filter((p) => p && (!hasImage || !["groq", "workers-ai", ...Object.keys(NVIDIA_MODELS)].includes(p.id)));
+    .filter((p) => p && (!hasImage || !["groq", "workers-ai"].includes(p.id)));
   if (!configured.length) throw new Error(hasImage ? "Для разбора фото нужен ключ Gemini или OpenRouter. Подключённый Groq умеет только текст." : "Подключи хотя бы один бесплатный API-ключ в Cloudflare Secrets.");
   const states = await Promise.all(configured.map(async (p) => [p.id, await env.HISTORY.get(`provider:cooldown:${p.id}`, "json")]));
   const cooldowns = new Map(states);
