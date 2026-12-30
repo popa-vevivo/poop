@@ -253,39 +253,54 @@ function mediaCategory(text) {
   return "general";
 }
 
-async function maybeSendReaction(env, chatId, userId, userText, answerText, replyTo) {
-  if (String(env.MEDIA_REACTIONS_ENABLED || "true").toLowerCase() === "false") return;
-  if (/(суицид|самоубий|самоповреж|насили|умира|болит|диагноз|лекарств|тревож|паническ)/i.test(userText)) return;
-  if (Math.random() > 0.12) return;
-  const cooldownKey = `media-reaction:cooldown:${chatId}:${userId}`;
-  if (await env.HISTORY.get(cooldownKey)) return;
+async function chooseStickerReply(env, userText, answerText) {
+  if (String(env.MEDIA_REACTIONS_ENABLED || "true").toLowerCase() === "false") return null;
+  if (/(суицид|самоубий|самоповреж|насили|умира|болит|диагноз|лекарств|тревож|паническ)/i.test(userText)) return null;
+  if (Math.random() >= 0.4) return null;
+
   const library = await getAdminMediaLibrary(env);
-  const category = mediaCategory(`${userText} ${answerText}`);
-  // General items are the default in the admin panel and should be eligible for any reply.
-  const matchingStickers = library.stickers.filter((item) => item.fileId && (!item.category || item.category === category || item.category === "general"));
-  const matchingGifs = library.gifs.filter((item) => item.source && (!item.category || item.category === category || item.category === "general"));
-  const useGif = matchingGifs.length && (!matchingStickers.length || Math.random() < 0.25);
-  const pool = useGif ? matchingGifs : matchingStickers;
-  if (!pool.length) return;
-  const item = pool[Math.floor(Math.random() * pool.length)];
+  const available = library.stickers.filter((item) => item.fileId);
+  if (!available.length) return null;
+
+  // Give the model a small candidate set; it chooses by context and sticker emoji/pack metadata.
+  const candidates = available.slice().sort(() => Math.random() - 0.5).slice(0, 32);
+  const options = candidates.map((item, index) =>
+    `${index + 1}. emoji=${String(item.emoji || "нет").slice(0, 16)}; pack=${String(item.setName || "без названия").slice(0, 80)}; category=${String(item.category || "general")}`
+  ).join("\n");
   try {
-    if (useGif) {
-      await telegram(env, "sendAnimation", {
-        chat_id: chatId,
-        animation: item.source,
-        ...(item.caption ? { caption: item.caption.slice(0, 180) } : {}),
-        ...(replyTo ? { reply_to_message_id: replyTo } : {}),
-      });
-    } else {
-      await telegram(env, "sendSticker", {
-        chat_id: chatId,
-        sticker: item.fileId,
-        ...(replyTo ? { reply_to_message_id: replyTo } : {}),
-      });
-    }
-    await env.HISTORY.put(cooldownKey, "1", { expirationTtl: 900 });
+    const choice = await generateReply(env, [
+      {
+        role: "system",
+        content: "Ты выбираешь один Telegram-стикер для ответа в уже идущем разговоре. Выбирай только если эмодзи, название набора или категория явно подходят к контексту и готовому ответу. Если подходящего нет, верни NONE. Никаких пояснений, только номер варианта или NONE.",
+      },
+      {
+        role: "user",
+        content: `Сообщение человека: ${String(userText).slice(0, 1200)}\nПодготовленный ответ: ${String(answerText).slice(0, 1200)}\nВарианты стикеров:\n${options}`,
+      },
+    ], { tier: "fast", reason: "выбор подходящего стикера" });
+    const match = choice.answer.trim().match(/^(?:№\s*)?(\d{1,2})\.?$/);
+    const index = match ? Number(match[1]) - 1 : -1;
+    if (index < 0 || index >= candidates.length) return null;
+    return candidates[index];
   } catch (error) {
-    console.error("Could not send optional media reaction:", error instanceof Error ? error.message : "unknown error");
+    console.error("Could not choose contextual sticker:", error instanceof Error ? error.message : "unknown error");
+    return null;
+  }
+}
+
+async function maybeSendStickerOnly(env, chatId, userText, answerText, replyTo) {
+  const item = await chooseStickerReply(env, userText, answerText);
+  if (!item) return false;
+  try {
+    await telegram(env, "sendSticker", {
+      chat_id: chatId,
+      sticker: item.fileId,
+      ...(replyTo ? { reply_to_message_id: replyTo } : {}),
+    });
+    return true;
+  } catch (error) {
+    console.error("Could not send selected sticker:", error instanceof Error ? error.message : "unknown error");
+    return false;
   }
 }
 
@@ -774,10 +789,15 @@ async function answer(env, update, appBaseUrl) {
     } else {
       result = await generateReply(env, messages, route);
     }
-    const nextHistory = [...history.slice(-8), { role: "user", content: savedUserText }, { role: "assistant", content: result.answer, provider: result.provider }].slice(-10);
+    const stickerOnly = msg.chat.type === "private"
+      ? await maybeSendStickerOnly(env, chatId, userText, result.answer, msg.message_id)
+      : false;
+    const assistantHistory = stickerOnly
+      ? `[Для пользователя отправлен подходящий стикер вместо текста. Смысл подготовленного ответа: ${result.answer}]`
+      : result.answer;
+    const nextHistory = [...history.slice(-8), { role: "user", content: savedUserText }, { role: "assistant", content: assistantHistory, provider: result.provider }].slice(-10);
     await chatStatePut(env, key, JSON.stringify(nextHistory), { expirationTtl: 259200 });
-    await sendText(env, chatId, result.answer, msg.message_id);
-    if (msg.chat.type === "private") await maybeSendReaction(env, chatId, userId, userText, result.answer, msg.message_id);
+    if (!stickerOnly) await sendText(env, chatId, result.answer, msg.message_id);
   } catch (error) {
     const detail = error instanceof Error ? error.message : "Все ИИ сейчас недоступны. История сохранена.";
     console.error("Media processing failed:", media?.label, detail);
