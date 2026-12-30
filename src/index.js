@@ -189,6 +189,11 @@ async function sendText(env, chatId, text, replyTo) {
   }
 }
 
+function isBotAdmin(env, userId) {
+  const allowed = String(env.BOT_ADMIN_IDS || "").split(",").map((value) => value.trim()).filter(Boolean);
+  return allowed.includes(String(userId));
+}
+
 function incomingMedia(msg) {
   if (msg.voice) return { fileId: msg.voice.file_id, mimeType: msg.voice.mime_type || "audio/ogg", label: "голосовое сообщение" };
   if (msg.audio) return { fileId: msg.audio.file_id, mimeType: msg.audio.mime_type || "audio/mpeg", label: "аудио" };
@@ -375,6 +380,19 @@ async function answer(env, update, appBaseUrl) {
     }
     return;
   }
+  if (/^\/admin(?:@\w+)?(?:\s|$)/i.test(text)) {
+    if (msg.chat.type !== "private" || !isBotAdmin(env, userId)) {
+      await sendText(env, chatId, "Нет доступа к админ-панели.", msg.message_id);
+      return;
+    }
+    await telegram(env, "sendMessage", {
+      chat_id: chatId,
+      text: "Панель администратора: состояние провайдеров и управление маршрутом.",
+      reply_to_message_id: msg.message_id,
+      reply_markup: { inline_keyboard: [[{ text: "Открыть админ-панель", web_app: { url: `${appBaseUrl}/app#admin` } }]] },
+    });
+    return;
+  }
   if (text.startsWith("/start")) {
     try {
       await telegram(env, "setChatMenuButton", {
@@ -414,7 +432,7 @@ async function answer(env, update, appBaseUrl) {
     return;
   }
   if (text.startsWith("/help")) {
-    await sendText(env, chatId, "Команды: /start, /help, /app, /id, /clear, /route <текст>. Можно прислать текст, фото, голосовое, аудио, видео, PDF, DOCX, PPTX, TXT, MD или CSV.", msg.message_id);
+    await sendText(env, chatId, "Команды: /start, /help, /app, /id, /admin, /clear, /route <текст>. Можно прислать текст, фото, голосовое, аудио, видео, PDF, DOCX, PPTX, TXT, MD или CSV.", msg.message_id);
     return;
   }
   if (text.startsWith("/clear")) {
@@ -530,6 +548,40 @@ export default {
     }
     if (request.method === "GET" && url.pathname === "/app") {
       return env.ASSETS.fetch(new Request(new URL("/index.html", request.url)));
+    }
+    if (url.pathname.startsWith("/api/admin/")) {
+      const user = await signedTelegramUser(request, env);
+      if (!user) return Response.json({ error: "Открой приложение из Telegram." }, { status: 401 });
+      if (!isBotAdmin(env, user.id)) return Response.json({ error: "Нет доступа к админ-панели." }, { status: 403 });
+      if (request.method === "GET" && url.pathname === "/api/admin/status") {
+        const active = await env.HISTORY.get("provider:active");
+        const providers = await Promise.all(["groq", "gemini", "openrouter"].map(async (id) => {
+          const provider = getProvider(env, id, { tier: "fast" });
+          const cooldown = await env.HISTORY.get(`provider:cooldown:${id}`, "json");
+          return {
+            id,
+            name: provider?.label || id,
+            model: provider?.model || "",
+            configured: Boolean(provider),
+            active: active === id,
+            cooldownSeconds: cooldown?.until > Date.now() ? Math.ceil((cooldown.until - Date.now()) / 1000) : 0,
+          };
+        }));
+        return Response.json({ providers });
+      }
+      if (request.method === "POST" && url.pathname === "/api/admin/active-provider") {
+        let body = {};
+        try { body = await request.json(); } catch {}
+        const provider = getProvider(env, String(body?.provider || ""), { tier: "fast" });
+        if (!provider) return Response.json({ error: "Этот провайдер не настроен." }, { status: 400 });
+        await env.HISTORY.put("provider:active", provider.id, { expirationTtl: 30 * 24 * 60 * 60 });
+        return Response.json({ ok: true, active: provider.id });
+      }
+      if (request.method === "POST" && url.pathname === "/api/admin/reset-cooldowns") {
+        await Promise.all(["groq", "gemini", "openrouter"].map((id) => env.HISTORY.delete(`provider:cooldown:${id}`)));
+        return Response.json({ ok: true });
+      }
+      return Response.json({ error: "Неизвестная команда админ-панели." }, { status: 404 });
     }
     if (request.method === "GET" && url.pathname === "/api/chats") {
       const user = await signedTelegramUser(request, env);
