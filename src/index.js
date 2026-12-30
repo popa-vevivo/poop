@@ -661,6 +661,12 @@ export default {
       if (!isBotAdmin(env, user.id)) return Response.json({ error: "Нет доступа к админ-панели." }, { status: 403 });
       if (request.method === "GET" && url.pathname === "/api/admin/users") {
         if (!env.DB) return Response.json({ error: "База пользователей сейчас недоступна." }, { status: 503 });
+        await env.DB.prepare(
+          "CREATE TABLE IF NOT EXISTS bot_users (" +
+          "user_id TEXT PRIMARY KEY NOT NULL, username TEXT, first_name TEXT, last_name TEXT, " +
+          "first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL, message_count INTEGER NOT NULL DEFAULT 0)",
+        ).run();
+        await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_bot_users_last_seen ON bot_users(last_seen DESC)").run();
         const query = String(url.searchParams.get("q") || "").trim().slice(0, 80);
         const limit = Math.min(50, Math.max(1, Number(url.searchParams.get("limit")) || 25));
         const offset = Math.max(0, Number(url.searchParams.get("offset")) || 0);
