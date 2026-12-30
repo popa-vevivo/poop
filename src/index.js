@@ -421,10 +421,47 @@ async function extractDocumentText(bytes, media) {
 }
 
 async function generateMediaReply(env, history, userText, media, bytes) {
-  if (!env.GEMINI_API_KEY) {
-    throw new Error("Для голосовых и видео нужен GEMINI_API_KEY. Бесплатный маршрут OpenRouter принимает текст и фото, но не голосовые и видео.");
+  const isAudio = media.mimeType?.startsWith("audio/") || ["голосовое сообщение", "аудио"].includes(media.label);
+  const failures = [];
+
+  // Speech recognition is a separate stage. It uses the configured Workers AI binding,
+  // then hands the transcript to the same text-provider failover used by normal messages.
+  // This avoids making voice messages depend on Gemini's multimodal availability.
+  if (isAudio && env.AI?.run && bytes.length <= 8 * 1024 * 1024) {
+    try {
+      const audio = await env.AI.run("@cf/openai/whisper-large-v3-turbo", {
+        audio: [...bytes],
+        task: "transcribe",
+        language: "ru",
+      });
+      const transcript = String(audio?.text || audio?.transcription || "").trim();
+      if (!transcript) throw new Error("Workers AI returned an empty transcript.");
+      const transcriptPrompt = `${userText}\n\nРаспознанный текст голосового сообщения:\n${transcript}`;
+      const messages = [
+        { role: "system", content: SYSTEM_PROMPT },
+        ...history.slice(-8),
+        { role: "user", content: transcriptPrompt },
+      ];
+      const result = await generateReply(env, messages, classify(transcriptPrompt));
+      return { ...result, transcript };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "unknown error";
+      console.error("Workers AI audio transcription failed:", message);
+      failures.push("распознавание аудио");
+    }
   }
-  const model = env.GEMINI_MEDIA_MODEL || "gemini-3.8-flash";
+
+  if (!env.GEMINI_API_KEY) {
+    if (isAudio && failures.length) throw new Error("Не получилось распознать аудио через бесплатный резервный сервис. Попробуй отправить запись ещё раз или короче.");
+    throw new Error("Для анализа видео нужен Gemini API key. Голосовые обрабатываются через Workers AI, если доступен его дневной лимит.");
+  }
+
+  const configuredModels = [
+    env.GEMINI_MEDIA_MODEL || env.GEMINI_MODEL || "gemini-3.8-flash",
+    ...String(env.GEMINI_MEDIA_FALLBACK_MODELS || "").split(","),
+    "gemini-3.5-flash-lite",
+  ].map((model) => model.trim()).filter(Boolean);
+  const models = [...new Set(configuredModels)].slice(0, 3);
   const contents = history.slice(-8).map((item) => ({
     role: item.role === "assistant" ? "model" : "user",
     parts: [{ text: String(item.content || "") }],
@@ -436,40 +473,76 @@ async function generateMediaReply(env, history, userText, media, bytes) {
       { inlineData: { mimeType: media.mimeType, data: bytesToBase64(bytes) } },
     ],
   });
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 55_000);
-  try {
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST",
-      signal: controller.signal,
-      headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-        contents,
-        generationConfig: { temperature: 0.65, maxOutputTokens: 700 },
-      }),
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const details = data.error?.message || `HTTP ${response.status}`;
-      if (response.status === 429 || response.status >= 500) {
-        const delay = response.status === 429 ? retryDelayMs(response, "gemini", details) : 60_000;
-        await env.HISTORY.put("provider:cooldown:gemini", JSON.stringify({ until: Date.now() + delay, status: response.status }), { expirationTtl: Math.ceil(delay / 1000) + 60 });
-      }
-      console.error("Gemini media request failed:", media.label, response.status, details);
-      throw new Error(`Не получилось обработать ${media.label} сейчас. Попробуй отправить ещё раз чуть позже.`);
-    }
-    const answer = (data.candidates?.[0]?.content?.parts || []).map((part) => part.text || "").join("\n").trim();
-    if (!answer) throw new Error(`Не получилось обработать ${media.label} сейчас. Попробуй отправить ещё раз чуть позже.`);
-    return { answer: avoidRepeatedReply(history, answer).slice(0, 15000), provider: "Gemini", model };
-  } catch (error) {
-    if (error?.name === "AbortError") throw new Error("Анализ занял слишком много времени. Попробуй отправить файл покороче.");
-    if (error instanceof Error && error.message.startsWith("Не получилось обработать ")) throw error;
-    console.error("Gemini media processing failed:", media.label, error instanceof Error ? error.message : "unknown error");
-    throw new Error(`Не получилось обработать ${media.label} сейчас. Попробуй отправить ещё раз чуть позже.`);
-  } finally {
-    clearTimeout(timeout);
+
+  const readyModels = [];
+  for (const model of models) {
+    const cooldown = await env.HISTORY.get(`provider:cooldown:gemini-media:${model}`, "json");
+    if (!cooldown || cooldown.until <= Date.now()) readyModels.push(model);
   }
+  if (!readyModels.length) {
+    if (isAudio && failures.length) {
+      throw new Error("Workers AI не смог распознать эту запись, а бесплатные мультимодальные модели временно заняты. Попробуй отправить её позже или короче.");
+    }
+    throw new Error("Бесплатные модели для анализа видео временно заняты. Попробуй ещё раз через несколько минут.");
+  }
+
+  for (const model of readyModels) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 20_000);
+    try {
+      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method: "POST",
+        signal: controller.signal,
+        headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+          contents,
+          generationConfig: { temperature: 0.65, maxOutputTokens: 700 },
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const details = data.error?.message || `HTTP ${response.status}`;
+        console.error("Gemini media request failed:", media.label, model, response.status, details);
+        failures.push(`${model}: HTTP ${response.status}`);
+        if ([404, 429, 500, 502, 503, 504].includes(response.status)) {
+          const delay = response.status === 404 ? 24 * 60 * 60 * 1000
+            : response.status === 429 ? retryDelayMs(response, "gemini", details)
+              : 60_000;
+          await env.HISTORY.put(
+            `provider:cooldown:gemini-media:${model}`,
+            JSON.stringify({ until: Date.now() + delay, status: response.status }),
+            { expirationTtl: Math.ceil(delay / 1000) + 60 },
+          );
+        }
+        continue;
+      }
+      const answer = (data.candidates?.[0]?.content?.parts || []).map((part) => part.text || "").join("\n").trim();
+      if (!answer) {
+        failures.push(`${model}: пустой ответ`);
+        continue;
+      }
+      return { answer: avoidRepeatedReply(history, answer).slice(0, 15000), provider: "Gemini", model };
+    } catch (error) {
+      const aborted = error?.name === "AbortError";
+      const detail = aborted ? "timeout" : error instanceof Error ? error.message : "network error";
+      console.error("Gemini media processing failed:", media.label, model, detail);
+      failures.push(`${model}: ${detail}`);
+      const delay = aborted ? 60_000 : 30_000;
+      await env.HISTORY.put(
+        `provider:cooldown:gemini-media:${model}`,
+        JSON.stringify({ until: Date.now() + delay, status: aborted ? "timeout" : "network" }),
+        { expirationTtl: Math.ceil(delay / 1000) + 60 },
+      );
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  if (isAudio) {
+    throw new Error(failures.length ? "Голосовое не удалось разобрать: сейчас недоступны резервное распознавание и модели ответа. Попробуй позже." : "Не получилось обработать голосовое сообщение сейчас. Попробуй ещё раз позже.");
+  }
+  throw new Error("Не получилось обработать видео сейчас: все доступные мультимодальные модели заняты или недоступны. Попробуй позже.");
 }
 
 async function answer(env, update, appBaseUrl) {
@@ -616,7 +689,7 @@ async function answer(env, update, appBaseUrl) {
     } else if (media) {
       const mediaBytes = await downloadTelegramMedia(env, media);
       result = await generateMediaReply(env, history, userText, media, mediaBytes);
-      savedUserText = `${userText}\n[${media.label} обработан]`;
+      savedUserText = result.transcript ? `${userText}\n[распознанное голосовое: ${result.transcript.slice(0, 6000)}]` : `${userText}\n[${media.label} обработан]`;
     } else {
       result = await generateReply(env, messages, route);
     }
