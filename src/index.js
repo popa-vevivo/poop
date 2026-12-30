@@ -678,7 +678,7 @@ async function answer(env, update, appBaseUrl) {
     return;
   }
   if (text.startsWith("/help")) {
-    await sendText(env, chatId, "Команды: /start, /help, /app, /id, /admin, /clear, /route <текст>. Можно прислать текст, фото, голосовое, аудио, видео, PDF, DOCX, PPTX, TXT, MD или CSV.", msg.message_id);
+    await sendText(env, chatId, "Команды: /start, /help, /app, /id, /admin, /clear, /route <текст>. Можно прислать текст, фото, стикер, GIF, голосовое, аудио, видео, PDF, DOCX, PPTX, TXT, MD или CSV.", msg.message_id);
     return;
   }
   if (text.startsWith("/clear")) {
