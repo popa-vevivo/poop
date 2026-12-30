@@ -235,28 +235,29 @@ async function getAdminMediaLibrary(env) {
 
 function stickerSetName(value) {
   const input = String(value || "").trim();
-  const match = input.match(/(?:https?:\/\/)?t\.me\/(?:addstickers|addemoji)\/([A-Za-z0-9_]+)/i);
+  const match = input.match(/(?:https?:\/\/)?t\.me\/addstickers\/([A-Za-z0-9_]+)/i);
   const name = match ? match[1] : input.replace(/^@/, "");
   return /^[A-Za-z0-9_]{4,64}$/.test(name) ? name : "";
 }
 
 function mediaCategory(text) {
   const value = String(text || "").toLowerCase();
-  if (/\b(привет|здравств|доброе утро|пока|спокойной ночи)\b/i.test(value)) return "greeting";
-  if (/\b(ахах|смешн|ржу|угар|прикол|шутк|лол|хаха)\w*/i.test(value)) return "funny";
-  if (/\b(спасибо|благодар)\w*/i.test(value)) return "thanks";
-  if (/\b(ого|невероят|офиг|вау|серьёзно|серьезно|шок)\w*/i.test(value)) return "surprise";
+  if (/(привет|здравств|доброе утро|пока|спокойной ночи)/i.test(value)) return "greeting";
+  if (/(ахах|смешн|ржу|угар|прикол|шутк|лол|хаха)/i.test(value)) return "funny";
+  if (/(спасибо|благодар)/i.test(value)) return "thanks";
+  if (/(ого|невероят|офиг|вау|серьёзно|серьезно|шок)/i.test(value)) return "surprise";
   return "general";
 }
 
 async function maybeSendReaction(env, chatId, userId, userText, answerText, replyTo) {
   if (String(env.MEDIA_REACTIONS_ENABLED || "true").toLowerCase() === "false") return;
-  if (/\b(суицид|самоубий|самоповреж|насили|умира|болит|диагноз|лекарств|тревож|паническ)\w*/i.test(userText)) return;
+  if (/(суицид|самоубий|самоповреж|насили|умира|болит|диагноз|лекарств|тревож|паническ)/i.test(userText)) return;
   if (Math.random() > 0.12) return;
   const cooldownKey = `media-reaction:cooldown:${chatId}:${userId}`;
   if (await env.HISTORY.get(cooldownKey)) return;
   const library = await getAdminMediaLibrary(env);
   const category = mediaCategory(`${userText} ${answerText}`);
+  if (category === "general") return;
   const matchingStickers = library.stickers.filter((item) => item.fileId && (!item.category || item.category === category || item.category === "general"));
   const matchingGifs = library.gifs.filter((item) => item.source && (!item.category || item.category === category || item.category === "general"));
   const useGif = matchingGifs.length && (!matchingStickers.length || Math.random() < 0.25);
@@ -819,7 +820,12 @@ export default {
         const name = stickerSetName(body?.pack || body?.name);
         if (!name) return Response.json({ error: "Вставь ссылку t.me/addstickers/… или короткое имя набора." }, { status: 400 });
         const category = ["general", "funny", "greeting", "thanks", "surprise"].includes(String(body?.category)) ? String(body.category) : "general";
-        const response = await telegram(env, "getStickerSet", { name });
+        let response;
+        try { response = await telegram(env, "getStickerSet", { name }); }
+        catch (error) {
+          console.error("Telegram sticker pack lookup failed:", error instanceof Error ? error.message : "unknown error");
+          return Response.json({ error: "Не удалось связаться с Telegram для загрузки набора. Попробуй ещё раз." }, { status: 502 });
+        }
         if (!response?.ok || !response.result?.stickers?.length) return Response.json({ error: "Telegram не нашёл стикер-пак. Проверь ссылку и убедись, что это обычный набор стикеров." }, { status: 400 });
         const library = await getAdminMediaLibrary(env);
         const known = new Set(library.stickers.map((item) => item.id));
