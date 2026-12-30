@@ -225,6 +225,65 @@ async function sendText(env, chatId, text, replyTo) {
   }
 }
 
+async function getAdminMediaLibrary(env) {
+  const library = await env.HISTORY.get("admin:media-library", "json");
+  return {
+    stickers: Array.isArray(library?.stickers) ? library.stickers : [],
+    gifs: Array.isArray(library?.gifs) ? library.gifs : [],
+  };
+}
+
+function stickerSetName(value) {
+  const input = String(value || "").trim();
+  const match = input.match(/(?:https?:\/\/)?t\.me\/(?:addstickers|addemoji)\/([A-Za-z0-9_]+)/i);
+  const name = match ? match[1] : input.replace(/^@/, "");
+  return /^[A-Za-z0-9_]{4,64}$/.test(name) ? name : "";
+}
+
+function mediaCategory(text) {
+  const value = String(text || "").toLowerCase();
+  if (/\b(привет|здравств|доброе утро|пока|спокойной ночи)\b/i.test(value)) return "greeting";
+  if (/\b(ахах|смешн|ржу|угар|прикол|шутк|лол|хаха)\w*/i.test(value)) return "funny";
+  if (/\b(спасибо|благодар)\w*/i.test(value)) return "thanks";
+  if (/\b(ого|невероят|офиг|вау|серьёзно|серьезно|шок)\w*/i.test(value)) return "surprise";
+  return "general";
+}
+
+async function maybeSendReaction(env, chatId, userId, userText, answerText, replyTo) {
+  if (String(env.MEDIA_REACTIONS_ENABLED || "true").toLowerCase() === "false") return;
+  if (/\b(суицид|самоубий|самоповреж|насили|умира|болит|диагноз|лекарств|тревож|паническ)\w*/i.test(userText)) return;
+  if (Math.random() > 0.12) return;
+  const cooldownKey = `media-reaction:cooldown:${chatId}:${userId}`;
+  if (await env.HISTORY.get(cooldownKey)) return;
+  const library = await getAdminMediaLibrary(env);
+  const category = mediaCategory(`${userText} ${answerText}`);
+  const matchingStickers = library.stickers.filter((item) => item.fileId && (!item.category || item.category === category || item.category === "general"));
+  const matchingGifs = library.gifs.filter((item) => item.source && (!item.category || item.category === category || item.category === "general"));
+  const useGif = matchingGifs.length && (!matchingStickers.length || Math.random() < 0.25);
+  const pool = useGif ? matchingGifs : matchingStickers;
+  if (!pool.length) return;
+  const item = pool[Math.floor(Math.random() * pool.length)];
+  try {
+    if (useGif) {
+      await telegram(env, "sendAnimation", {
+        chat_id: chatId,
+        animation: item.source,
+        ...(item.caption ? { caption: item.caption.slice(0, 180) } : {}),
+        ...(replyTo ? { reply_to_message_id: replyTo } : {}),
+      });
+    } else {
+      await telegram(env, "sendSticker", {
+        chat_id: chatId,
+        sticker: item.fileId,
+        ...(replyTo ? { reply_to_message_id: replyTo } : {}),
+      });
+    }
+    await env.HISTORY.put(cooldownKey, "1", { expirationTtl: 900 });
+  } catch (error) {
+    console.error("Could not send optional media reaction:", error instanceof Error ? error.message : "unknown error");
+  }
+}
+
 function isBotAdmin(env, userId) {
   const allowed = String(env.BOT_ADMIN_IDS || "").split(",").map((value) => value.trim()).filter(Boolean);
   return allowed.includes(String(userId));
@@ -308,6 +367,13 @@ function incomingMedia(msg) {
   if (msg.audio) return { fileId: msg.audio.file_id, mimeType: msg.audio.mime_type || "audio/mpeg", label: "аудио" };
   if (msg.video) return { fileId: msg.video.file_id, mimeType: msg.video.mime_type || "video/mp4", label: "видео" };
   if (msg.video_note) return { fileId: msg.video_note.file_id, mimeType: "video/mp4", label: "видеосообщение" };
+  if (msg.animation) return { fileId: msg.animation.file_id, mimeType: msg.animation.mime_type || "video/mp4", label: "GIF-анимация", format: "media" };
+  if (msg.sticker) {
+    const sticker = msg.sticker;
+    if (sticker.is_video) return { fileId: sticker.file_id, mimeType: "video/webm", label: "видеостикер", format: "media", emoji: sticker.emoji || "" };
+    if (sticker.is_animated) return { fileId: sticker.file_id, mimeType: "application/x-tgsticker", label: "анимированный стикер", format: "sticker-text", emoji: sticker.emoji || "", setName: sticker.set_name || "" };
+    return { fileId: sticker.file_id, mimeType: "image/webp", label: "стикер", format: "sticker-image", emoji: sticker.emoji || "", setName: sticker.set_name || "" };
+  }
   if (msg.photo?.length) return { fileId: msg.photo[msg.photo.length - 1].file_id, mimeType: "image/jpeg", label: "фото" };
   if (msg.document) {
     const mimeType = msg.document.mime_type || "application/octet-stream";
@@ -632,12 +698,12 @@ async function answer(env, update, appBaseUrl) {
     const mentioned = botName && text.toLowerCase().includes(`@${botName}`);
     const repliedToBot = msg.reply_to_message?.from?.is_bot &&
       (!botName || msg.reply_to_message.from.username?.toLowerCase() === botName);
-    if (!mentioned && !repliedToBot && !text.startsWith("/ask ")) return;
+    if (!mentioned && !repliedToBot && !text.startsWith("/ask ") && !(media && msg.reply_to_message?.from?.is_bot)) return;
   }
 
   if (!text && !media) {
-    const type = msg.sticker ? "стикеры" : msg.animation ? "GIF-анимации" : msg.location || msg.venue ? "геолокацию" : msg.contact ? "контакты" : msg.poll ? "опросы" : msg.dice ? "игровые кубики" : msg.game ? "игры" : "этот тип сообщения";
-    await sendText(env, chatId, `Пока не умею разбирать ${type}. Могу обработать текст, фото, голосовые, аудио, видео и кружки, а также PDF, DOCX, PPTX, TXT, MD и CSV.`, msg.message_id);
+    const type = msg.location || msg.venue ? "геолокацию" : msg.contact ? "контакты" : msg.poll ? "опросы" : msg.dice ? "игровые кубики" : msg.game ? "игры" : "этот тип сообщения";
+    await sendText(env, chatId, `Пока не умею разбирать ${type}. Могу обработать текст, фото, стикеры, GIF, голосовые, аудио, видео и кружки, а также PDF, DOCX, PPTX, TXT, MD и CSV.`, msg.message_id);
     return;
   }
 
@@ -647,6 +713,9 @@ async function answer(env, update, appBaseUrl) {
   else if (!userText && media?.label === "видео") userText = "Проанализируй видео и его звук, кратко опиши содержание и основные события.";
   else if (!userText && media?.label === "аудио") userText = "Прослушай аудио, кратко передай его смысл и ответь на вопрос или просьбу, если они там есть.";
   else if (!userText && media?.label === "фото") userText = "Опиши это фото и ответь на вопрос по нему.";
+  else if (!userText && media?.format === "sticker-image") userText = `Пользователь отправил стикер ${media.emoji || ""}. Опиши его визуально и ответь естественной короткой реакцией.`;
+  else if (!userText && media?.format === "sticker-text") userText = `Пользователь отправил анимированный стикер ${media.emoji || ""} из набора ${media.setName || "неизвестный"}. Ответь коротко и естественно, учитывая реакцию стикера.`;
+  else if (!userText && media?.label === "GIF-анимация") userText = "Посмотри GIF и отреагируй на его содержание.";
   else if (!userText && ["pdf", "docx", "pptx", "text"].includes(media?.format)) userText = "Проанализируй документ, кратко опиши содержание и основные выводы.";
   const route = classify(userText);
   const history = (await chatStateGet(env, key, "json")) || [];
@@ -674,7 +743,7 @@ async function answer(env, update, appBaseUrl) {
       ];
       result = await generateReply(env, documentMessages, classify(documentPrompt));
       savedUserText = `${userText}\n[${media.label} ${media.filename} обработан]`;
-    } else if (media?.label === "фото") {
+    } else if (media?.label === "фото" || media?.format === "sticker-image") {
       const mediaBytes = await downloadTelegramMedia(env, media);
       const photoContent = [
         { type: "text", text: userText },
@@ -685,7 +754,14 @@ async function answer(env, update, appBaseUrl) {
         ...history.slice(-8),
         { role: "user", content: photoContent },
       ], route, true);
-      savedUserText = `${userText}\n[фото обработано]`;
+      savedUserText = media.format === "sticker-image" ? `${userText}\n[стикер ${media.emoji || ""} обработан]` : `${userText}\n[фото обработано]`;
+    } else if (media?.format === "sticker-text") {
+      result = await generateReply(env, [
+        { role: "system", content: SYSTEM_PROMPT },
+        ...history.slice(-8),
+        { role: "user", content: userText },
+      ], route);
+      savedUserText = userText;
     } else if (media) {
       const mediaBytes = await downloadTelegramMedia(env, media);
       result = await generateMediaReply(env, history, userText, media, mediaBytes);
@@ -696,6 +772,7 @@ async function answer(env, update, appBaseUrl) {
     const nextHistory = [...history.slice(-8), { role: "user", content: savedUserText }, { role: "assistant", content: result.answer, provider: result.provider }].slice(-10);
     await chatStatePut(env, key, JSON.stringify(nextHistory), { expirationTtl: 259200 });
     await sendText(env, chatId, result.answer, msg.message_id);
+    if (msg.chat.type === "private") await maybeSendReaction(env, chatId, userId, userText, result.answer, msg.message_id);
   } catch (error) {
     const detail = error instanceof Error ? error.message : "Все ИИ сейчас недоступны. История сохранена.";
     console.error("Media processing failed:", media?.label, detail);
@@ -732,6 +809,55 @@ export default {
       const user = await signedTelegramUser(request, env);
       if (!user) return Response.json({ error: "Открой приложение из Telegram." }, { status: 401 });
       if (!isBotAdmin(env, user.id)) return Response.json({ error: "Нет доступа к админ-панели." }, { status: 403 });
+      if (request.method === "GET" && url.pathname === "/api/admin/media") {
+        const library = await getAdminMediaLibrary(env);
+        return Response.json({ stickers: library.stickers.map(({ id, emoji, setName, category }) => ({ id, emoji, setName, category })), gifs: library.gifs.map(({ id, caption, category }) => ({ id, caption, category })) });
+      }
+      if (request.method === "POST" && url.pathname === "/api/admin/media/sticker-pack") {
+        let body = {};
+        try { body = await request.json(); } catch {}
+        const name = stickerSetName(body?.pack || body?.name);
+        if (!name) return Response.json({ error: "Вставь ссылку t.me/addstickers/… или короткое имя набора." }, { status: 400 });
+        const response = await telegram(env, "getStickerSet", { name });
+        if (!response?.ok || !response.result?.stickers?.length) return Response.json({ error: "Telegram не нашёл стикер-пак. Проверь ссылку и убедись, что это обычный набор стикеров." }, { status: 400 });
+        const library = await getAdminMediaLibrary(env);
+        const known = new Set(library.stickers.map((item) => item.id));
+        const additions = response.result.stickers.slice(0, 100).map((sticker) => ({
+          id: sticker.file_unique_id,
+          fileId: sticker.file_id,
+          emoji: sticker.emoji || "",
+          setName: response.result.name,
+          category: "general",
+        })).filter((item) => !known.has(item.id));
+        const stickers = [...library.stickers, ...additions].slice(-300);
+        await env.HISTORY.put("admin:media-library", JSON.stringify({ stickers, gifs: library.gifs }));
+        return Response.json({ ok: true, added: stickers.length - library.stickers.length, name: response.result.title, total: stickers.length });
+      }
+      if (request.method === "POST" && url.pathname === "/api/admin/media/gif") {
+        let body = {};
+        try { body = await request.json(); } catch {}
+        const source = String(body?.source || "").trim();
+        if (!source || source.length > 2048 || (/^https?:\/\//i.test(source) && !/^https:\/\//i.test(source)) || (!/^https:\/\//i.test(source) && source.length < 20)) {
+          return Response.json({ error: "Укажи HTTPS-ссылку на GIF или Telegram file_id длиной не меньше 20 символов." }, { status: 400 });
+        }
+        const library = await getAdminMediaLibrary(env);
+        const gifs = [...library.gifs, { id: crypto.randomUUID(), source, caption: String(body?.caption || "").trim().slice(0, 180), category: String(body?.category || "general").slice(0, 20) }].slice(-60);
+        await env.HISTORY.put("admin:media-library", JSON.stringify({ stickers: library.stickers, gifs }));
+        return Response.json({ ok: true, total: gifs.length });
+      }
+      if (request.method === "DELETE" && url.pathname === "/api/admin/media/item") {
+        let body = {};
+        try { body = await request.json(); } catch {}
+        const library = await getAdminMediaLibrary(env);
+        const kind = String(body?.kind || "");
+        const id = String(body?.id || "");
+        if (!["sticker", "gif"].includes(kind) || !id) return Response.json({ error: "Некорректный элемент." }, { status: 400 });
+        const stickers = kind === "sticker" ? library.stickers.filter((item) => item.id !== id) : library.stickers;
+        const gifs = kind === "gif" ? library.gifs.filter((item) => item.id !== id) : library.gifs;
+        if (stickers.length === library.stickers.length && gifs.length === library.gifs.length) return Response.json({ error: "Элемент не найден." }, { status: 404 });
+        await env.HISTORY.put("admin:media-library", JSON.stringify({ stickers, gifs }));
+        return Response.json({ ok: true });
+      }
       if (request.method === "GET" && url.pathname === "/api/admin/users") {
         if (!env.DB) return Response.json({ error: "База пользователей сейчас недоступна." }, { status: 503 });
         await env.DB.prepare(
