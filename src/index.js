@@ -32,7 +32,12 @@ function classify(text) {
   return { tier: "fast", reason: "обычный запрос" };
 }
 
-const PROVIDER_ORDER = ["groq", "gemini", "openrouter", "workers-ai"];
+const WORKERS_AI_MODELS = {
+  "workers-ai-qwen-coder": { label: "Cloudflare Workers AI — Qwen 2.5 Coder 32B", model: "@cf/qwen/qwen2.5-coder-32b-instruct" },
+  "workers-ai-llama": { label: "Cloudflare Workers AI — Llama 3.3 70B", model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast" },
+  "workers-ai-qwen": { label: "Cloudflare Workers AI — Qwen 3.8 27B", model: "@cf/qwen/qwen3.8-27b" },
+};
+const PROVIDER_ORDER = ["groq", "gemini", "openrouter", "workers-ai", ...Object.keys(WORKERS_AI_MODELS)];
 
 function getProvider(env, id, route) {
   if (id === "groq" && env.GROQ_API_KEY) return {
@@ -51,7 +56,10 @@ function getProvider(env, id, route) {
     model: "openrouter/free",
   };
   if (id === "workers-ai" && env.AI?.run) return {
-    id, label: "Cloudflare Workers AI", model: route.tier === "strong" ? "@cf/google/gemma-4-26b-a4b-it" : "@cf/zai-org/glm-4.7-flash",
+    id, label: "Cloudflare Workers AI (GLM / Gemma)", model: route.tier === "strong" ? "@cf/google/gemma-4-26b-a4b-it" : "@cf/zai-org/glm-4.7-flash",
+  };
+  if (WORKERS_AI_MODELS[id] && env.AI?.run) return {
+    id, label: WORKERS_AI_MODELS[id].label, model: WORKERS_AI_MODELS[id].model,
   };
   return null;
 }
@@ -103,7 +111,7 @@ async function signedTelegramUser(request, env) {
 
 async function generateReply(env, messages, route, hasImage = false) {
   const configured = PROVIDER_ORDER.map((id) => getProvider(env, id, route))
-    .filter((p) => p && (!hasImage || !["groq", "workers-ai"].includes(p.id)));
+    .filter((p) => p && (!hasImage || (!p.id.startsWith("groq") && !p.id.startsWith("workers-ai"))));
   if (!configured.length) throw new Error(hasImage ? "Для разбора фото нужен ключ Gemini или OpenRouter. Подключённый Groq умеет только текст." : "Подключи хотя бы один бесплатный API-ключ в Cloudflare Secrets.");
   const states = await Promise.all(configured.map(async (p) => [p.id, await env.HISTORY.get(`provider:cooldown:${p.id}`, "json")]));
   const cooldowns = new Map(states);
@@ -179,7 +187,20 @@ async function generateReply(env, messages, route, hasImage = false) {
       clearTimeout(providerTimeout);
       console.error("Provider request failed:", provider.id, error instanceof Error ? error.message : "network error");
       failures.push(`${provider.label}: временно недоступен`);
-      await env.HISTORY.put(`provider:cooldown:${provider.id}`, JSON.stringify({ until: Date.now() + 60_000, status: error?.name === "AbortError" ? "timeout" : "network" }), { expirationTtl: 120 });
+      const errorText = error instanceof Error ? error.message : "network error";
+      const workersAiQuotaExhausted = provider.id.startsWith("workers-ai")
+        && /3036|daily free allocation|account limited|10,000 neurons/i.test(errorText);
+      const cooldownMs = workersAiQuotaExhausted
+        ? Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() + 1) - Date.now()
+        : 60_000;
+      const cooldownIds = workersAiQuotaExhausted
+        ? PROVIDER_ORDER.filter((id) => id.startsWith("workers-ai"))
+        : [provider.id];
+      await Promise.all(cooldownIds.map((id) => env.HISTORY.put(
+        `provider:cooldown:${id}`,
+        JSON.stringify({ until: Date.now() + cooldownMs, status: workersAiQuotaExhausted ? "daily-quota" : error?.name === "AbortError" ? "timeout" : "network" }),
+        { expirationTtl: Math.ceil(cooldownMs / 1000) + 60 },
+      )));
     }
   }
   throw new Error("Сейчас не удалось получить ответ от ИИ. Попробуй ещё раз чуть позже.");
