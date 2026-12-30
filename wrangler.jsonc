@@ -4,6 +4,13 @@
   "main": "src/index.js",
   "compatibility_date": "2026-12-29",
   "ai": { "binding": "AI" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "vevivo-bot-history",
+      "database_id": "a4d910c0-a154-4e24-9f0b-94d7bee02516"
+    }
+  ],
   "kv_namespaces": [
     {
       "binding": "HISTORY",
