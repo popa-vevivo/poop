@@ -10,7 +10,7 @@
 2. Gemini — бесплатная модель из Gemini API.
 3. OpenRouter Free — маршрутизатор только бесплатных моделей, без платного fallback.
 4. Cloudflare Workers AI — без API-ключа. Добавь к Worker AI binding с именем `AI`. На Workers Free доступно 10 000 Neurons в день; после исчерпания лимита запросы остановятся до сброса, платного списания сверх лимита на Free-плане не будет. Для обычных запросов используется GLM 4.7 Flash, для сложных — Gemma 4 26B.
-5. NVIDIA NIM — необязательный провайдер разработки с бесплатными endpoints. Для него нужен `NVIDIA_API_KEY`; доступность и ограничения зависят от модели и аккаунта NVIDIA.
+5. NVIDIA NIM — необязательный провайдер. С `NVIDIA_API_KEY` доступны отдельные маршруты для Nemotron 3.5 Bolt E4B, Nemotron 3.5 Lightning 30B, Nemotron 3.5 Super VL 120B и Nemotron 3 Ultra 550B; для каждого NVIDIA Build сейчас указывает Free Endpoint. В админ-панели модели появляются отдельно, и после лимита/ошибки бот пробует следующую. Бесплатные DeepSeek endpoints в каталоге NVIDIA помечены как deprecated, поэтому в fallback не включены.
 
 Когда провайдер отвечает лимитом (429) или временной ошибкой, бот ставит его на паузу и пробует следующий. При следующих сообщениях он обходит провайдеры на паузе. Ключи и лимитные состояния хранятся отдельно от истории диалога.
 
@@ -35,7 +35,7 @@
    - `GROQ_API_KEY` — ключ Groq;
    - `GEMINI_API_KEY` — опциональный ключ Google AI Studio для бесплатного уровня;
    - `OPENROUTER_API_KEY` — опциональный ключ, используемый только с `openrouter/free`;
-   - `NVIDIA_API_KEY` — необязательный ключ NVIDIA NIM.
+   - `NVIDIA_API_KEY` — необязательный ключ NVIDIA NIM, который включает все перечисленные Nemotron-модели.
 5. В переменной `TELEGRAM_BOT_USERNAME` укажи имя бота без `@`.
 6. После деплоя установи Telegram webhook на `https://<worker-домен>/telegram` с тем же значением `TELEGRAM_WEBHOOK_SECRET` как webhook secret token.
 7. Напиши боту `/app` и открой Mini App.
