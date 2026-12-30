@@ -264,7 +264,7 @@
   }
   async function openAdminPanel(){
     adminPanel.hidden=false;
-    try{await Promise.all([refreshAdminStatus(),refreshAdminUsers(0)]);catch{adminSummary.textContent="Нет доступа или не удалось загрузить панель.";adminSummary.classList.add("admin-error");}
+    try{await Promise.all([refreshAdminStatus(),refreshAdminUsers(0)]);}catch{adminSummary.textContent="Нет доступа или не удалось загрузить панель.";adminSummary.classList.add("admin-error");}
   }
   async function setupAdmin(){
     if(!initData)return;
