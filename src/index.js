@@ -488,13 +488,9 @@ async function answer(env, update, appBaseUrl) {
     }
     await telegram(env, "sendMessage", {
       chat_id: chatId,
-      text: "Ну привет. Пиши вопрос — сам выберу ИИ, а если у него закончится лимит, попробую следующего. Кнопка для приложения уже внизу.",
+      text: "Ну привет. Пиши вопрос — сам выберу ИИ, а если у него закончится лимит, попробую следующего. Приложение открывается кнопкой рядом с полем ввода.",
       reply_to_message_id: msg.message_id,
-      reply_markup: {
-        keyboard: [[{ text: "✦ Открыть приложение", web_app: { url: `${appBaseUrl}/app` } }]],
-        resize_keyboard: true,
-        is_persistent: true,
-      },
+      reply_markup: { remove_keyboard: true },
     });
     return;
   }
