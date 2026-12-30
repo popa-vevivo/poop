@@ -8,7 +8,8 @@
     {
       "binding": "DB",
       "database_name": "vevivo-bot-history",
-      "database_id": "a4d910c0-a154-4e24-9f0b-94d7bee02516"
+      "database_id": "a4d910c0-a154-4e24-9f0b-94d7bee02516",
+      "migrations_dir": "migrations"
     }
   ],
   "kv_namespaces": [
