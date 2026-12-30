@@ -138,7 +138,6 @@ async function generateReply(env, messages, route, hasImage = false) {
         const rawAnswer = data?.response || data?.choices?.[0]?.message?.content || "";
         const answer = typeof rawAnswer === "string" ? rawAnswer.trim() : "";
         if (!answer) throw new Error("Workers AI вернул пустой ответ.");
-        await env.HISTORY.put("provider:active", provider.id, { expirationTtl: 30 * 24 * 60 * 60 });
         return { answer: avoidRepeatedReply(messages, answer).slice(0, 15000), provider: provider.label, model: provider.model };
       }
       const response = await fetch(provider.url, {
@@ -166,7 +165,6 @@ async function generateReply(env, messages, route, hasImage = false) {
             ? rawAnswer.map((part) => typeof part === "string" ? part : part?.text || "").join("\n").trim()
             : "";
         if (!answer) throw new Error("Провайдер вернул пустой ответ.");
-        await env.HISTORY.put("provider:active", provider.id, { expirationTtl: 30 * 24 * 60 * 60 });
         return { answer: avoidRepeatedReply(messages, answer).slice(0, 15000), provider: provider.label, model: data.model || provider.model };
       }
       const detail = (await response.text()).replace(/\s+/g, " ").trim().slice(0, 220);
@@ -690,14 +688,19 @@ export default {
         const nextHistory = [...history.slice(-8), { role: "user", content: savedUserText }, { role: "assistant", content: result.answer, provider: result.provider }].slice(-10);
         await env.HISTORY.put(key, JSON.stringify(nextHistory), { expirationTtl: 31_536_000 });
         const existing = chats[chatIndex];
-        const title = existing.title === "Новый чат"
+        const isFirstMessage = existing.title === "Новый чат";
+        const title = isFirstMessage
           ? (userText.replace(/\s+/g, " ").slice(0, 48) || "Новый чат")
           : existing.title;
-        const chat = { ...existing, title, updatedAt: Date.now() };
-        const nextChats = chats.slice();
-        nextChats[chatIndex] = chat;
-        nextChats.sort((a, b) => b.updatedAt - a.updatedAt);
-        await env.HISTORY.put(`app-chats:${user.id}`, JSON.stringify(nextChats), { expirationTtl: 31_536_000 });
+        const now = Date.now();
+        const refreshChatIndex = isFirstMessage || now - Number(existing.updatedAt || 0) >= 60_000;
+        const chat = { ...existing, title, updatedAt: refreshChatIndex ? now : existing.updatedAt };
+        if (refreshChatIndex) {
+          const nextChats = chats.slice();
+          nextChats[chatIndex] = chat;
+          nextChats.sort((a, b) => b.updatedAt - a.updatedAt);
+          await env.HISTORY.put(`app-chats:${user.id}`, JSON.stringify(nextChats), { expirationTtl: 31_536_000 });
+        }
         return Response.json({ answer: result.answer, provider: result.provider, model: result.model, route: route.reason, chat });
       } catch (error) {
         return Response.json({ error: error instanceof Error ? error.message : "Все ИИ сейчас недоступны. История сохранена." }, { status: 503 });
