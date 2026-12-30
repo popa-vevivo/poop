@@ -128,7 +128,7 @@ async function generateReply(env, messages, route, hasImage = false) {
     try {
       const controller = new AbortController();
       providerTimeout = setTimeout(() => controller.abort(), 25_000);
-      if (provider.id === "workers-ai") {
+      if (provider.id.startsWith("workers-ai")) {
         const data = await env.AI.run(provider.model, {
           messages: messages.map(({ role, content }) => ({ role, content })),
           temperature: 0.75,
