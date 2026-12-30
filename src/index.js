@@ -210,8 +210,12 @@ async function telegram(env, method, payload) {
     headers: { "content-type": "application/json" },
     body: JSON.stringify(payload),
   });
-  if (!res.ok) throw new Error(`Telegram API ${method} failed: ${res.status}`);
-  return res.json();
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.ok) {
+    const detail = String(data?.description || `HTTP ${res.status}`).slice(0, 180);
+    throw new Error(`Telegram API ${method}: ${detail}`);
+  }
+  return data;
 }
 
 async function sendText(env, chatId, text, replyTo) {
@@ -257,7 +261,7 @@ async function maybeSendReaction(env, chatId, userId, userText, answerText, repl
   if (await env.HISTORY.get(cooldownKey)) return;
   const library = await getAdminMediaLibrary(env);
   const category = mediaCategory(`${userText} ${answerText}`);
-  if (category === "general") return;
+  // General items are the default in the admin panel and should be eligible for any reply.
   const matchingStickers = library.stickers.filter((item) => item.fileId && (!item.category || item.category === category || item.category === "general"));
   const matchingGifs = library.gifs.filter((item) => item.source && (!item.category || item.category === category || item.category === "general"));
   const useGif = matchingGifs.length && (!matchingStickers.length || Math.random() < 0.25);
