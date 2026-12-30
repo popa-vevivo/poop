@@ -9,7 +9,7 @@
   <style>
     :root{color-scheme:dark;--bg:#212121;--side:#171717;--surface:#2f2f2f;--surface-hover:#383838;--text:#ececec;--muted:#a0a0a0;--line:#ffffff16;--green:#a6e3a1;--content:768px}
     *{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}body{height:100dvh;overflow:hidden}button,textarea{font:inherit;color:inherit}.shell{height:100dvh;display:flex;background:var(--bg)}
-    .sidebar{width:260px;flex:0 0 260px;background:var(--side);display:flex;flex-direction:column;padding:12px;transition:transform .22s ease,width .22s ease;z-index:4}.side-top{height:43px;display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}.brand{display:flex;align-items:center;gap:9px;font-size:16px;font-weight:650;letter-spacing:-.3px}.brand-icon{width:27px;height:27px;display:grid;place-items:center;border-radius:9px;background:#fff;color:#171717;font-size:17px;font-weight:850}.icon-btn{width:38px;height:38px;border:0;border-radius:10px;background:transparent;display:grid;place-items:center;color:#c5c5c5;cursor:pointer}.icon-btn:hover{background:#ffffff12}.icon-btn svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.new-chat{height:42px;border:1px solid #ffffff20;border-radius:11px;background:transparent;text-align:left;padding:0 12px;display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px}.new-chat:hover,.history-item:hover{background:#ffffff10}.new-chat svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8}.side-label{margin:27px 8px 9px;color:#858585;font-size:11px;font-weight:600}.history-item{display:flex;align-items:center;gap:10px;padding:10px;border-radius:9px;font-size:13px;color:#ddd}.admin-entry{width:100%;margin-top:10px;padding:11px 12px;border:1px solid #8d6bb355;border-radius:10px;background:#2a1d3d;color:#eee;cursor:pointer;text-align:left;font:inherit}.admin-overlay{position:fixed;inset:0;z-index:30;background:#000a;display:grid;place-items:center;padding:18px}.admin-overlay[hidden]{display:none}.admin-card{width:min(100%,520px);max-height:85vh;overflow:auto;background:var(--surface,#171717);border:1px solid #ffffff24;border-radius:18px;padding:18px;box-shadow:0 20px 60px #0008}.admin-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.admin-head h2{margin:0;font-size:20px}.admin-close,.admin-action,.provider-choice{border:1px solid #ffffff24;border-radius:10px;background:#ffffff08;color:inherit;padding:10px 12px;cursor:pointer}.admin-summary{color:#aaa;font-size:13px;line-height:1.5}.admin-provider{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid #ffffff14}.admin-provider strong,.admin-provider small{display:block}.admin-provider small{color:#aaa;margin-top:4px}.provider-choice.active{border-color:#72d6ba;color:#a8f3da}.provider-choice:disabled{opacity:.45;cursor:not-allowed}.admin-actions{display:flex;gap:8px;margin-top:16px}.admin-action{flex:1}.admin-error{color:#ff9a9a}
+    .sidebar{width:260px;flex:0 0 260px;background:var(--side);display:flex;flex-direction:column;padding:12px;transition:transform .22s ease,width .22s ease;z-index:4}.side-top{height:43px;display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}.brand{display:flex;align-items:center;gap:9px;font-size:16px;font-weight:650;letter-spacing:-.3px}.brand-icon{width:27px;height:27px;display:grid;place-items:center;border-radius:9px;background:#fff;color:#171717;font-size:17px;font-weight:850}.icon-btn{width:38px;height:38px;border:0;border-radius:10px;background:transparent;display:grid;place-items:center;color:#c5c5c5;cursor:pointer}.icon-btn:hover{background:#ffffff12}.icon-btn svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.new-chat{height:42px;border:1px solid #ffffff20;border-radius:11px;background:transparent;text-align:left;padding:0 12px;display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13px}.new-chat:hover,.history-item:hover{background:#ffffff10}.new-chat svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8}.side-label{margin:27px 8px 9px;color:#858585;font-size:11px;font-weight:600}.history-item{display:flex;align-items:center;gap:10px;padding:10px;border-radius:9px;font-size:13px;color:#ddd}.admin-entry{width:100%;margin-top:10px;padding:11px 12px;border:1px solid #8d6bb355;border-radius:10px;background:#2a1d3d;color:#eee;cursor:pointer;text-align:left;font:inherit}.admin-overlay{position:fixed;inset:0;z-index:30;background:#000a;display:grid;place-items:center;padding:18px}.admin-overlay[hidden]{display:none}.admin-card{width:min(100%,520px);max-height:85vh;overflow:auto;background:var(--surface,#171717);border:1px solid #ffffff24;border-radius:18px;padding:18px;box-shadow:0 20px 60px #0008}.admin-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.admin-head h2{margin:0;font-size:20px}.admin-close,.admin-action,.provider-choice{border:1px solid #ffffff24;border-radius:10px;background:#ffffff08;color:inherit;padding:10px 12px;cursor:pointer}.admin-summary{color:#aaa;font-size:13px;line-height:1.5}.admin-provider{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid #ffffff14}.admin-provider strong,.admin-provider small{display:block}.admin-provider small{color:#aaa;margin-top:4px}.provider-choice.active{border-color:#72d6ba;color:#a8f3da}.provider-choice:disabled{opacity:.45;cursor:not-allowed}.admin-actions{display:flex;gap:8px;margin-top:16px}.admin-action{flex:1}.admin-error{color:#ff9a9a}.admin-section-title{margin:18px 0 8px;font-size:16px}.user-stats{color:#bdbdbd;font-size:12px;margin:0 0 10px}.user-search{display:flex;gap:8px;margin-bottom:10px}.user-search input{min-width:0;flex:1;border:1px solid #ffffff24;border-radius:10px;background:#ffffff08;color:inherit;padding:10px 12px;font:inherit}.user-search button,.user-page button{border:1px solid #ffffff24;border-radius:10px;background:#ffffff08;color:inherit;padding:9px 12px;cursor:pointer}.admin-users{display:grid;gap:7px;max-height:32vh;overflow:auto}.admin-user{padding:10px 12px;border:1px solid #ffffff14;border-radius:11px;background:#ffffff05;overflow-wrap:anywhere}.admin-user strong,.admin-user small{display:block}.admin-user small{color:#aaa;font-size:11px;margin-top:3px}.user-page{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;color:#aaa;font-size:12px}.user-page button:disabled{opacity:.4;cursor:default}
 .chat-list{display:flex;flex-direction:column;gap:2px;overflow-y:auto;min-height:0;max-height:calc(100vh - 290px);scrollbar-width:thin}.history-item.active{background:#ffffff12;color:#fff}.history-item{width:100%;border:0;background:transparent;text-align:left;color:#ddd;cursor:pointer}.history-item span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.history-dot{flex:0 0 7px;width:7px;height:7px;border-radius:50%;background:#999}.side-bottom{margin-top:auto;padding:11px 8px 3px;border-top:1px solid var(--line);font-size:12px;color:#9b9b9b;display:flex;align-items:center;gap:9px}.avatar{width:27px;height:27px;border-radius:50%;background:#2f695b;color:#e4fff3;display:grid;place-items:center;font-weight:700}
     .main{min-width:0;flex:1;display:flex;flex-direction:column;position:relative}.topbar{height:56px;flex:0 0 56px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;position:relative;z-index:2}.top-left,.top-right{display:flex;align-items:center;gap:7px}.model{border:0;background:transparent;padding:8px 10px;border-radius:9px;display:flex;align-items:center;gap:8px;font-size:17px;font-weight:600;cursor:default}.model small{font-size:13px;color:#a8a8a8;font-weight:500}.model svg{width:14px;height:14px;stroke:#a8a8a8;fill:none;stroke-width:2}.top-right .icon-btn{width:36px;height:36px}
     .conversation{flex:1;min-height:0;overflow:auto;scroll-behavior:smooth}.inner{width:min(var(--content),100%);margin:0 auto;padding:20px 24px 12px}.welcome[hidden]{display:none}.welcome{min-height:calc(100% - 8px);display:flex;flex-direction:column;justify-content:center;padding-bottom:65px}.welcome h1{font-size:30px;line-height:1.2;letter-spacing:-.8px;text-align:center;margin:0 0 25px;font-weight:600}.welcome-mark{display:none}.suggestions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 auto;width:min(600px,100%)}.suggestion{min-height:74px;border:1px solid #ffffff20;background:transparent;border-radius:14px;text-align:left;padding:12px 14px;cursor:pointer;color:#e5e5e5}.suggestion:hover{background:#ffffff0a}.suggestion strong{font-size:13px;font-weight:600;display:block;margin-bottom:3px}.suggestion span{display:block;color:#999;font-size:12px;line-height:1.35}
@@ -87,6 +87,11 @@
     <p class="admin-summary" id="adminSummary">Загружаю состояние провайдеров…</p>
     <div id="adminProviders"></div>
     <div class="admin-actions"><button class="admin-action" id="resetCooldowns" type="button">Сбросить ожидание лимитов</button></div>
+    <h3 class="admin-section-title">Пользователи</h3>
+    <div class="user-stats" id="userStats">Загружаю сводку…</div>
+    <form class="user-search" id="userSearchForm"><input id="userSearch" type="search" placeholder="Поиск по имени, @нику или ID"><button type="submit">Найти</button></form>
+    <div class="admin-users" id="adminUsers"></div>
+    <div class="user-page"><button id="usersPrev" type="button">← Назад</button><span id="usersPage">1</span><button id="usersNext" type="button">Дальше →</button></div>
   </section>
 </div>
 <script>
@@ -108,6 +113,15 @@
   const adminPanel = document.getElementById("adminPanel");
   const adminSummary = document.getElementById("adminSummary");
   const adminProviders = document.getElementById("adminProviders");
+  const adminUsers = document.getElementById("adminUsers");
+  const userStats = document.getElementById("userStats");
+  const userSearch = document.getElementById("userSearch");
+  const usersPage = document.getElementById("usersPage");
+  const usersPrev = document.getElementById("usersPrev");
+  const usersNext = document.getElementById("usersNext");
+  let adminUserOffset = 0;
+  let adminUserTotal = 0;
+  const adminUserLimit = 20;
   const activeStorageKey = `vevivo.activeChat:${tg?.initDataUnsafe?.user?.id || "unknown"}`;
   const send = document.getElementById("send");
   const status = document.getElementById("status");
@@ -220,9 +234,37 @@
       row.append(info,choose);adminProviders.appendChild(row);
     });
   }
+  async function refreshAdminUsers(offset=0){
+    adminUserOffset=Math.max(0,offset);
+    adminUsers.innerHTML="";
+    userStats.textContent="Загружаю сводку…";
+    const params=new URLSearchParams({offset:String(adminUserOffset),limit:String(adminUserLimit),q:userSearch.value.trim()});
+    const response=await api("/api/admin/users?"+params.toString());
+    if(!response.ok)throw new Error("Не удалось загрузить пользователей.");
+    const data=await response.json();
+    adminUserTotal=Number(data.total||0);
+    userStats.textContent="Всего: "+adminUserTotal+" · активны за сутки: "+Number(data.active24h||0)+" · за 7 дней: "+Number(data.active7d||0);
+    if(!data.users?.length){
+      const empty=document.createElement("div");empty.className="admin-user";empty.textContent="Пользователи пока не найдены.";adminUsers.appendChild(empty);
+    }
+    for(const user of data.users||[]){
+      const card=document.createElement("article");card.className="admin-user";
+      const fullName=[user.first_name,user.last_name].filter(Boolean).join(" ")||"Без имени";
+      const name=document.createElement("strong");name.textContent=fullName;
+      const identity=document.createElement("small");identity.textContent=(user.username?"@"+user.username+" · ":"")+"ID "+user.id;
+      const activity=document.createElement("small");
+      const date=value=>value?new Date(Number(value)).toLocaleString():"—";
+      activity.textContent="Сообщений: "+Number(user.message_count||0)+" · последний визит: "+date(user.last_seen);
+      card.append(name,identity,activity);adminUsers.appendChild(card);
+    }
+    const maxPage=Math.max(1,Math.ceil(adminUserTotal/adminUserLimit));
+    usersPage.textContent=(Math.floor(adminUserOffset/adminUserLimit)+1)+" / "+maxPage;
+    usersPrev.disabled=adminUserOffset===0;
+    usersNext.disabled=adminUserOffset+adminUserLimit>=adminUserTotal;
+  }
   async function openAdminPanel(){
     adminPanel.hidden=false;
-    try{await refreshAdminStatus();}catch{adminSummary.textContent="Нет доступа или не удалось загрузить панель.";adminSummary.classList.add("admin-error");}
+    try{await Promise.all([refreshAdminStatus(),refreshAdminUsers(0)]);catch{adminSummary.textContent="Нет доступа или не удалось загрузить панель.";adminSummary.classList.add("admin-error");}
   }
   async function setupAdmin(){
     if(!initData)return;
@@ -299,6 +341,9 @@
   document.getElementById("openSidebar").addEventListener("click",()=>{sidebar.classList.add("open");backdrop.classList.add("show");});
   document.getElementById("closeSidebar").addEventListener("click",closeMenu);
   backdrop.addEventListener("click",closeMenu);
+  document.getElementById("userSearchForm").addEventListener("submit",async event=>{event.preventDefault();try{await refreshAdminUsers(0);}catch{userStats.textContent="Не удалось загрузить пользователей."; }});
+  usersPrev.addEventListener("click",()=>refreshAdminUsers(Math.max(0,adminUserOffset-adminUserLimit)).catch(()=>{userStats.textContent="Не удалось загрузить пользователей."; }));
+  usersNext.addEventListener("click",()=>refreshAdminUsers(adminUserOffset+adminUserLimit).catch(()=>{userStats.textContent="Не удалось загрузить пользователей."; }));
   adminButton.addEventListener("click",openAdminPanel);
   document.getElementById("adminClose").addEventListener("click",()=>{adminPanel.hidden=true;});
   adminPanel.addEventListener("click",event=>{if(event.target===adminPanel)adminPanel.hidden=true;});
